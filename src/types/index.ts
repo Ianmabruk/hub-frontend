@@ -1,0 +1,171 @@
+export type UserRole =
+  | "driver"
+  | "super_admin"
+  | "operations_admin"
+  | "support_admin"
+  | "finance_admin"
+  | "read_only_admin";
+
+export type DriverVerificationStatus = "pending" | "approved" | "rejected" | "suspended";
+export type AvailabilityStatus = "online" | "offline" | "busy";
+export type TripStatus = "requested" | "accepted" | "arrived" | "picked_up" | "in_progress" | "completed" | "cancelled";
+export type EarningType = "trip_fare" | "bonus" | "quest_reward" | "adjustment";
+export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
+export type QuestPublicationStatus = "draft" | "published" | "paused" | "expired" | "archived";
+export type DriverQuestStatus = "active" | "completed";
+export type NotificationType = "info" | "promo" | "quest" | "trip" | "system" | "announcement";
+
+export interface User {
+  id: number;
+  email: string;
+  role: UserRole;
+  account_status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Driver {
+  id: number;
+  user_id: number;
+  full_name: string;
+  phone_number: string | null;
+  profile_image: string | null;
+  verification_status: DriverVerificationStatus;
+  availability_status: AvailabilityStatus;
+  rating: number | null;
+  total_trips: number;
+  total_earnings_cents: number;
+  created_at: string;
+  updated_at: string;
+  user?: User;
+}
+
+export interface Trip {
+  id: number;
+  driver_id: number;
+  pickup_location: string;
+  destination: string;
+  pickup_latitude: number | null;
+  pickup_longitude: number | null;
+  destination_latitude: number | null;
+  destination_longitude: number | null;
+  trip_status: TripStatus;
+  fare_amount_cents: number;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export interface Earnings {
+  id: number;
+  driver_id: number;
+  trip_id: number | null;
+  gross_amount_cents: number;
+  deduction_amount_cents: number;
+  net_amount_cents: number;
+  earning_type: EarningType;
+  payment_status: PaymentStatus;
+  created_at: string;
+}
+
+export interface Quest {
+  id: number;
+  title: string;
+  description: string | null;
+  reward_amount_cents: number;
+  requirements: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  publication_status: QuestPublicationStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DriverQuest {
+  id: number;
+  driver_id: number;
+  quest_id: number;
+  progress: number;
+  completion_status: DriverQuestStatus;
+  completed_at: string | null;
+}
+
+export interface QuestWithProgress extends Quest {
+  my_progress: number;
+  my_status: string;
+}
+
+export interface Notification {
+  id: number;
+  user_id: number;
+  title: string;
+  message: string | null;
+  notification_type: NotificationType;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface DashboardSummary {
+  total_earnings_cents: number;
+  total_trips: number;
+  completed_trips: number;
+  active_quests: number;
+  completed_quests: number;
+}
+
+export interface EarningsChartPoint {
+  label: string;
+  net_amount_cents: number;
+}
+
+export interface AdminOverview {
+  total_drivers: number;
+  approved_drivers: number;
+  pending_verification: number;
+  suspended_drivers: number;
+  active_drivers: number;
+  total_trips: number;
+  completed_trips: number;
+  cancelled_trips: number;
+  total_driver_earnings_cents: number;
+  total_quests: number;
+  published_quests: number;
+}
+
+export interface IntegrationStatus {
+  google_maps: { configured: boolean };
+  cloudinary: { configured: boolean };
+  email: { configured: boolean };
+  push_notifications: { configured: boolean };
+  payment_provider: { configured: boolean };
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  page: number;
+  per_page: number;
+  total: number;
+  pages: number;
+  has_next: boolean;
+  has_prev: boolean;
+}
+
+export interface AuthTokens {
+  access_token: string;
+  refresh_token: string;
+}
+
+export interface AuthResponse {
+  user: User;
+  driver: Driver | null;
+  access_token: string;
+  refresh_token: string;
+}
+
+export const CENTS_PER_DOLLAR = 100;
+
+export function formatMoney(cents: number | null | undefined): string {
+  if (cents == null) return "$0.00";
+  const dollars = cents / CENTS_PER_DOLLAR;
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(dollars);
+}

@@ -1,0 +1,78 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-app text-ink antialiased;
+  }
+
+  button,
+  a,
+  input {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible {
+    outline: 3px solid rgba(245, 166, 35, 0.55);
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  .glass-card {
+    @apply bg-app border border-border-subtle rounded-card;
+    box-shadow: var(--card-shadow);
+  }
+  .brand-btn {
+    @apply inline-flex items-center justify-center gap-2 bg-brand-primary text-ink px-5 py-3 rounded-[14px] text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none;
+    box-shadow: 0 8px 18px rgba(245, 166, 35, 0.2);
+  }
+  .brand-btn:hover {
+    background-color: var(--brand-primary-hover);
+    box-shadow: 0 10px 22px rgba(229, 148, 18, 0.24);
+  }
+  .outline-btn {
+    @apply inline-flex items-center justify-center gap-2 border border-border-subtle bg-white text-ink px-5 py-3 rounded-[14px] text-sm font-semibold transition hover:border-brand-primary/50 hover:bg-surface disabled:opacity-50 disabled:pointer-events-none;
+  }
+  .input-field {
+    @apply w-full bg-white border border-border-subtle rounded-xl px-4 py-3 text-ink placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-brand-primary/40 focus:border-brand-primary transition;
+  }
+  .auth-input {
+    @apply w-full rounded-xl border border-border-subtle bg-white py-3 pl-10 pr-3 text-xs text-ink placeholder-text-muted transition;
+    border-width: 1.5px;
+  }
+  .auth-input:focus {
+    @apply border-brand-primary outline-none;
+    box-shadow: 0 0 0 3px rgba(245, 166, 35, 0.16);
+  }
+  .phone-scroll {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .phone-scroll::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@layer utilities {
+  .text-ink { color: var(--brand-ink); }
+  .text-secondary { color: var(--text-secondary); }
+  .text-muted { color: var(--text-muted); }
+  .bg-canvas { background-color: var(--bg-canvas); }
+  .bg-app { background-color: var(--bg-app); }
+  .bg-surface { background-color: var(--bg-surface); }
+  .bg-splash { background-color: var(--bg-splash); }
+  .bg-brand-primary { background-color: var(--brand-primary); }
+  .bg-brand-primary-hover { background-color: var(--brand-primary-hover); }
+  .border-subtle { border-color: var(--border-subtle); }
+  .radius-card { border-radius: var(--radius-card); }
+  .radius-pill { border-radius: var(--radius-pill); }
+  .font-sans { font-family: var(--font-sans); }
+  .shadow-card { box-shadow: var(--card-shadow); }
+}

@@ -1,0 +1,49 @@
+import { apiJson, apiJsonPaginated } from "@/api/client";
+import type { Driver, Trip, Earnings, DashboardSummary, QuestWithProgress, Notification } from "@/types";
+
+const BASE = "/api/v1";
+
+export const driverApi = {
+  profile: () => apiJson<{ user: any; driver: Driver | null }>(`${BASE}/driver/profile`),
+  updateProfile: (body: { full_name?: string; phone_number?: string }) =>
+    apiJson<{ driver: Driver }>(`${BASE}/driver/profile`, { method: "PATCH", body: JSON.stringify(body) }),
+  dashboard: () =>
+    apiJson<{ driver: Driver; summary: DashboardSummary; notifications: Notification[] }>(`${BASE}/driver/dashboard`),
+  setAvailability: (availability_status: string) =>
+    apiJson<{ driver: Driver }>(`${BASE}/driver/availability`, {
+      method: "PATCH",
+      body: JSON.stringify({ availability_status }),
+    }),
+  notifications: (params?: { page?: number; per_page?: number }) => {
+    const qs = new URLSearchParams(params as Record<string, string>).toString();
+    return apiJsonPaginated<Notification>(`${BASE}/notifications?${qs}`);
+  },
+  markNotificationRead: (id: number) =>
+    apiJson(`${BASE}/notifications/${id}/read`, { method: "POST" }),
+  quests: () => apiJson<QuestWithProgress[]>(`${BASE}/quests`),
+  joinQuest: (questId: number) =>
+    apiJson<{ quest: any; driver_quest: any }>(`${BASE}/quests/${questId}/join`, { method: "POST" }),
+  trips: (params?: { status?: string; page?: number; per_page?: number }) => {
+    const qs = new URLSearchParams(params as Record<string, string>).toString();
+    return apiJsonPaginated<Trip>(`${BASE}/trips?${qs}`);
+  },
+  tripHistory: (params?: { page?: number; per_page?: number }) => {
+    const qs = new URLSearchParams(params as Record<string, string>).toString();
+    return apiJsonPaginated<Trip>(`${BASE}/trips/history?${qs}`);
+  },
+  earnings: (params?: { page?: number; per_page?: number }) => {
+    const qs = new URLSearchParams(params as Record<string, string>).toString();
+    return apiJsonPaginated<Earnings>(`${BASE}/earnings?${qs}`);
+  },
+  earningsSummary: () => apiJson<{
+    gross_amount_cents: number;
+    deduction_amount_cents: number;
+    net_amount_cents: number;
+  }>(`${BASE}/earnings/summary`),
+  earningsChart: (range?: string) => {
+    const qs = range ? `?range=${range}` : "";
+    return apiJson<{ range: string; data: { label: string; net_amount_cents: number }[] }>(
+      `${BASE}/earnings/chart${qs}`
+    );
+  },
+};
