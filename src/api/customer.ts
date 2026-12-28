@@ -1,6 +1,6 @@
 import { API_BASE_URL } from "@/api/base";
 import { apiJson, apiJsonPaginated } from "@/api/client";
-import type { Trip } from "@/types";
+import type { ParcelNegotiation, Trip } from "@/types";
 
 const BASE = `${API_BASE_URL}/v1/customer`;
 
@@ -39,6 +39,8 @@ export interface ParcelOrderInput {
   recipient_phone: string;
   pickup_instructions?: string;
   delivery_instructions: string;
+  proposed_price_ksh: number;
+  parcel_photo_url?: string;
 }
 
 export const customerApi = {
@@ -49,17 +51,22 @@ export const customerApi = {
     method: "POST",
     body: JSON.stringify(route),
   }),
-  createOrder: (order: ParcelOrderInput) => apiJson<{ order: Trip }>(`${BASE}/orders`, {
+  createOrder: (order: ParcelOrderInput) => apiJson<{ order: Trip; negotiation: ParcelNegotiation }>(`${BASE}/orders`, {
     method: "POST",
     body: JSON.stringify(order),
   }),
+  negotiate: (id: number, body: { action: "accept" | "counteroffer" | "reject"; amount_ksh?: number }) =>
+    apiJson<{ order: Trip; negotiation: ParcelNegotiation }>(`${BASE}/orders/${id}/negotiations`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   orders: (page = 1) => apiJsonPaginated<Trip>(`${BASE}/orders?page=${page}&per_page=20`),
-  order: (id: number) => apiJson<{ order: Trip; driver: {
+  order: (id: number) => apiJson<{ order: Trip; negotiation: ParcelNegotiation; driver: {
     full_name: string;
     profile_image: string | null;
     rating: number | null;
   } | null }>(`${BASE}/orders/${id}`),
-  track: (reference: string) => apiJson<{ order: Trip; driver: {
+  track: (reference: string) => apiJson<{ order: Trip; negotiation: ParcelNegotiation; driver: {
     full_name: string;
     profile_image: string | null;
     rating: number | null;

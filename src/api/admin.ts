@@ -1,5 +1,6 @@
 import { apiJson, apiJsonPaginated } from "@/api/client";
 import { API_BASE_URL } from "@/api/base";
+import type { Driver, ParcelNegotiation, Trip, User } from "@/types";
 
 const BASE = `${API_BASE_URL}/v1/admin`;
 
@@ -22,6 +23,20 @@ export const adminApi = {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
     return apiJsonPaginated<any>(`${BASE}/trips?${qs}`);
   },
+  parcels: (params?: { page?: number; per_page?: number }) => {
+    const qs = new URLSearchParams(params as Record<string, string>).toString();
+    return apiJsonPaginated<{
+      order: Trip;
+      negotiation: ParcelNegotiation;
+      customer: User | null;
+      driver: Driver | null;
+    }>(`${BASE}/parcels?${qs}`);
+  },
+  negotiateParcel: (id: number, body: { action: "accept" | "counteroffer" | "reject"; amount_ksh?: number }) =>
+    apiJson<{ order: Trip; negotiation: ParcelNegotiation }>(
+      `${BASE}/parcels/${id}/negotiations`,
+      { method: "POST", body: JSON.stringify(body) },
+    ),
   earnings: (params?: { page?: number; per_page?: number }) => {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
     return apiJsonPaginated<any>(`${BASE}/earnings?${qs}`);

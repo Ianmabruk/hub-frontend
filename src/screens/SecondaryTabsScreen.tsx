@@ -114,7 +114,7 @@ function DrivePage() {
                       <p className="mt-1 truncate text-xs font-extrabold text-[#111315]">{trip.pickup_location}</p>
                       <p className="mt-1 truncate text-[10px] text-[#737B86]">To {trip.destination}</p>
                     </div>
-                    <span className="shrink-0 rounded-full bg-[#FFF3D9] px-3 py-1.5 text-[10px] font-extrabold text-[#111315]">KSh {trip.delivery_fee_ksh}</span>
+                    <span className="shrink-0 rounded-full bg-[#FFF3D9] px-3 py-1.5 text-[10px] font-extrabold text-[#111315]">KSh {trip.agreed_delivery_fee_ksh ?? trip.delivery_fee_ksh}</span>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[9px] text-[#737B86]">
                     <span>{trip.distance_miles?.toFixed(2)} mi</span>
@@ -125,6 +125,7 @@ function DrivePage() {
                   <div className="mt-2 border-t border-[#F0F1F4] pt-2 text-[9px] text-[#515965]">
                     Recipient: {trip.recipient_name} · {trip.recipient_phone}
                     {trip.delivery_instructions && <p className="mt-1 text-[#737B86]">{trip.delivery_instructions}</p>}
+                    {trip.parcel_photo_url && <img src={trip.parcel_photo_url} alt="Parcel photo" className="mt-2 max-h-28 rounded-lg object-cover" />}
                   </div>
                   <button type="button" onClick={() => acceptTrip.mutate(trip.id)} disabled={acceptTrip.isPending || !online} className="brand-btn mt-3 min-h-10 w-full py-2 text-[10px]">
                     {acceptTrip.isPending && acceptTrip.variables === trip.id ? "Accepting…" : "Accept delivery"}
@@ -144,7 +145,7 @@ function DrivePage() {
         <SectionHeading title="Active deliveries" subtitle="Update the parcel status as it moves through the existing trip lifecycle" />
         {trips.isLoading ? <LoadingCard /> : trips.error ? <ErrorBanner message={trips.error.message} /> : (
           <div className="space-y-2">
-            {(trips.data?.items || []).filter((trip) => trip.order_type === "parcel" && !["completed", "cancelled"].includes(trip.trip_status)).map((trip) => (
+            {(trips.data?.items || []).filter((trip) => trip.order_type === "parcel" && !["completed", "delivered", "cancelled"].includes(trip.trip_status)).map((trip) => (
               <article key={trip.id} className="rounded-[18px] border border-[#ECEEF2] bg-white p-3.5 shadow-[0_4px_15px_rgba(17,19,21,0.035)]">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -152,22 +153,23 @@ function DrivePage() {
                     <p className="mt-1 truncate text-xs font-bold text-[#111315]">{trip.pickup_location}</p>
                     <p className="mt-1 truncate text-[10px] text-[#737B86]">To {trip.destination}</p>
                     <p className="mt-2 text-[9px] text-[#515965]">{trip.recipient_name} · {trip.recipient_phone}</p>
+                    {trip.parcel_photo_url && <img src={trip.parcel_photo_url} alt="Parcel photo" className="mt-2 max-h-24 rounded-lg object-cover" />}
                   </div>
                   <span className="shrink-0 rounded-full bg-[#F3F4F6] px-2.5 py-1 text-[9px] font-semibold capitalize text-[#515965]">{trip.trip_status.replace(/_/g, " ")}</span>
                 </div>
-                {nextTripStatus(trip.trip_status) && (
+                {nextTripStatus(trip.trip_status, trip.negotiation_status) && (
                   <button
                     type="button"
-                    onClick={() => updateTripStatus.mutate({ tripId: trip.id, status: nextTripStatus(trip.trip_status)!.status })}
+                    onClick={() => updateTripStatus.mutate({ tripId: trip.id, status: nextTripStatus(trip.trip_status, trip.negotiation_status)!.status })}
                     disabled={updateTripStatus.isPending}
                     className="brand-btn mt-3 min-h-10 w-full py-2 text-[10px]"
                   >
-                    {updateTripStatus.isPending && updateTripStatus.variables?.tripId === trip.id ? "Updating…" : nextTripStatus(trip.trip_status)!.label}
+                    {updateTripStatus.isPending && updateTripStatus.variables?.tripId === trip.id ? "Updating…" : nextTripStatus(trip.trip_status, trip.negotiation_status)!.label}
                   </button>
                 )}
               </article>
             ))}
-            {!(trips.data?.items || []).some((trip) => trip.order_type === "parcel" && !["completed", "cancelled"].includes(trip.trip_status)) && (
+            {!(trips.data?.items || []).some((trip) => trip.order_type === "parcel" && !["completed", "delivered", "cancelled"].includes(trip.trip_status)) && (
               <EmptyCard icon={<MapPin size={18} />} title="No active deliveries" message="Accepted parcel deliveries will appear here." />
             )}
           </div>
@@ -364,11 +366,16 @@ function TripRow({ trip }: { trip: Trip }) {
   );
 }
 
-function nextTripStatus(status: Trip["trip_status"]): { status: Trip["trip_status"]; label: string } | null {
+function nextTripStatus(status: Trip["trip_status"], negotiationStatus: string | null): { status: Trip["trip_status"]; label: string } | null {
   const transitions: Partial<Record<Trip["trip_status"], { status: Trip["trip_status"]; label: string }>> = {
+    driver_assigned: { status: "pickup_in_progress", label: "Head to pickup" },
+    pickup_in_progress: { status: "picked_up", label: "Confirm parcel pickup" },
     accepted: { status: "arrived", label: "I’m at pickup" },
     arrived: { status: "picked_up", label: "Parcel collected" },
-    picked_up: { status: "in_progress", label: "Start delivery" },
+    in_transit: { status: "delivered", label: "Mark delivered" },
+    picked_up: negotiationStatus === "agreed"
+      ? { status: "in_transit", label: "Start delivery" }
+      : { status: "in_progress", label: "Start delivery" },
     in_progress: { status: "completed", label: "Mark delivered" },
   };
   return transitions[status] || null;

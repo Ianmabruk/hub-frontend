@@ -8,12 +8,16 @@ import {
 } from "lucide-react";
 import { mapsApi } from "@/api/settings";
 import { customerApi, type DeliveryQuote, type ParcelOrderInput } from "@/api/customer";
+import { uploadsApi } from "@/api/uploads";
 import { loadGoogleMaps } from "@/lib/googleMaps";
+import { DeliveryVehicleAnimation } from "@/components/DeliveryVehicleAnimation";
 import { useAuth } from "@/hooks/useAuth";
-import type { Trip } from "@/types";
+import type { ParcelNegotiation, Trip } from "@/types";
 
-type Point = { address: string; latitude: number | null; longitude: number | null };
-type PinTarget = "pickup" | "destination" | null;
+export type ParcelMapPoint = { address: string; latitude: number | null; longitude: number | null };
+export type ParcelMapPinTarget = "pickup" | "destination" | null;
+type Point = ParcelMapPoint;
+type PinTarget = ParcelMapPinTarget;
 
 const EMPTY_POINT: Point = { address: "", latitude: null, longitude: null };
 const PARCEL_CATEGORIES = [
@@ -29,11 +33,15 @@ const PARCEL_CATEGORIES = [
 ] as const;
 const PHONE_PATTERN = /^(?:\+254|0)(?:7|1)\d{8}$/;
 const TRACKING_STEPS = [
-  ["accepted", "Driver assigned"],
-  ["arrived", "Driver at pickup"],
+  ["pending_negotiation", "Request submitted"],
+  ["awaiting_operator", "Awaiting operator review"],
+  ["counteroffered", "Counteroffer sent"],
+  ["awaiting_driver", "Price agreed · awaiting driver"],
+  ["driver_assigned", "Driver assigned"],
+  ["pickup_in_progress", "Driver heading to pickup"],
   ["picked_up", "Parcel collected"],
-  ["in_progress", "On the way"],
-  ["completed", "Delivered"],
+  ["in_transit", "On the way"],
+  ["delivered", "Delivered"],
 ] as const;
 
 export function CustomerHomePage() {
@@ -88,7 +96,7 @@ export function CustomerHomePage() {
 
         <section className="grid gap-3 sm:grid-cols-3 lg:col-span-12">
           <InfoCard icon={<MapPinned size={17} />} title="Real driving routes" detail="Google Maps routes, not straight-line estimates." />
-          <InfoCard icon={<Weight size={17} />} title="Clear pricing" detail="KSh 100 per mile, calculated before you confirm." />
+          <InfoCard icon={<Weight size={17} />} title="Clear pricing" detail="Road-distance quote, with the final price agreed before driver assignment." />
           <InfoCard icon={<Truck size={17} />} title="Track your parcel" detail="Follow status updates from booking to delivery." />
         </section>
       </div>
@@ -108,6 +116,8 @@ export function ParcelBookingPage() {
   const [category, setCategory] = useState<string>("");
   const [weight, setWeight] = useState("");
   const [description, setDescription] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [proposedPrice, setProposedPrice] = useState("");
   const [fragile, setFragile] = useState(false);
   const [senderName, setSenderName] = useState(user?.full_name || "");
   const [senderPhone, setSenderPhone] = useState(user?.phone_number || "");
@@ -138,13 +148,17 @@ export function ParcelBookingPage() {
     },
     onSuccess: (newQuote) => {
       setQuote(newQuote);
+      setProposedPrice(String(newQuote.delivery_fee_ksh));
       setFormError(null);
       setStep(1);
     },
     onError: (error) => setFormError(error.message),
   });
   const orderMutation = useMutation({
-    mutationFn: (body: ParcelOrderInput) => customerApi.createOrder(body),
+    mutationFn: async ({ body, photo }: { body: ParcelOrderInput; photo: File | null }) => {
+      const photoUrl = photo ? (await uploadsApi.parcelPhoto(photo)).url : undefined;
+      return customerApi.createOrder({ ...body, parcel_photo_url: photoUrl });
+    },
     onSuccess: async ({ order }) => {
       await queryClient.invalidateQueries({ queryKey: ["customer", "orders"] });
       navigate(`/customer/orders/${order.id}`);
@@ -193,6 +207,7 @@ export function ParcelBookingPage() {
   const validateParcel = () => {
     if (!category) return "Choose a parcel category.";
     if (!Number.isFinite(Number(weight)) || Number(weight) <= 0) return "Enter a parcel weight greater than zero.";
+    if (photoFile && photoFile.size > 10 * 1024 * 1024) return "Choose a parcel photo smaller than 10 MB.";
     return null;
   };
   const validateContacts = () => {
@@ -222,9 +237,13 @@ export function ParcelBookingPage() {
       setFormError("Recalculate the route before placing your order.");
       return;
     }
+    if (!Number.isInteger(Number(proposedPrice)) || Number(proposedPrice) < 1 || Number(proposedPrice) > 1_000_000) {
+      setFormError("Enter a whole-number offer between KSh 1 and KSh 1,000,000.");
+      return;
+    }
     if (!idempotencyKey.current) idempotencyKey.current = createRequestKey();
     setFormError(null);
-    orderMutation.mutate({
+    orderMutation.mutate({ body: {
       pickup_address: pickup.address,
       pickup_latitude: pickup.latitude,
       pickup_longitude: pickup.longitude,
@@ -243,11 +262,12 @@ export function ParcelBookingPage() {
       recipient_phone: recipientPhone.trim(),
       pickup_instructions: pickupInstructions.trim() || undefined,
       delivery_instructions: deliveryInstructions.trim(),
-    });
+      proposed_price_ksh: Number(proposedPrice),
+    }, photo: photoFile });
   };
 
   return (
-    <PageShell eyebrow="Parcel booking" title="Send a parcel" subtitle="A few details, then your delivery is ready for the driver queue.">
+    <PageShell eyebrow="Parcel booking" title="Send a parcel" subtitle="Share the route and your offer. We’ll confirm an agreed price before assigning a driver.">
       <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(360px,0.9fr)]">
         <section className="min-w-0 rounded-[22px] border border-[#ECEEF2] bg-white p-4 shadow-[0_8px_24px_rgba(17,19,21,0.05)] sm:p-6">
           <div className="mb-6 grid grid-cols-4 gap-2">
@@ -305,6 +325,11 @@ export function ParcelBookingPage() {
                     <span className="mb-1.5 block text-[10px] font-semibold text-[#515965]">Parcel description <span className="font-normal text-[#9299A3]">(optional)</span></span>
                     <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={4000} rows={3} className="input-field resize-y" placeholder="Describe the contents for your driver" />
                   </label>
+                  <label className="mt-3 block">
+                    <span className="mb-1.5 block text-[10px] font-semibold text-[#515965]">Parcel photo <span className="font-normal text-[#9299A3]">(optional)</span></span>
+                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => setPhotoFile(event.target.files?.[0] || null)} className="block w-full text-[10px] text-[#515965] file:mr-3 file:rounded-lg file:border-0 file:bg-[#FFF3D9] file:px-3 file:py-2 file:text-[10px] file:font-bold file:text-[#78520E]" />
+                    {photoFile && <span className="mt-1 block truncate text-[9px] text-[#737B86]">{photoFile.name}</span>}
+                  </label>
                   <label className="mt-3 flex items-center gap-2 text-[11px] font-medium text-[#515965]">
                     <input type="checkbox" checked={fragile || category === "fragile"} disabled={category === "fragile"} onChange={(event) => setFragile(event.target.checked)} className="h-4 w-4 rounded accent-[#F5A623] disabled:opacity-70" />
                     This parcel needs fragile handling
@@ -334,8 +359,8 @@ export function ParcelBookingPage() {
 
               {step === 3 && quote && (
                 <form onSubmit={submitOrder}>
-                  <h2 className="text-base font-extrabold text-[#111315]">Review your delivery</h2>
-                  <p className="mt-1 text-xs text-[#737B86]">The fee is calculated from the signed Google Maps route quote.</p>
+                  <h2 className="text-base font-extrabold text-[#111315]">Review your delivery request</h2>
+                  <p className="mt-1 text-xs text-[#737B86]">The initial price is calculated from the signed Google Maps route. You can make an offer for the operator to review.</p>
                   <div className="mt-4 space-y-3 rounded-[18px] bg-[#F8F9FB] p-4">
                     <SummaryRoute label="Pickup" address={pickup.address} marker="P" />
                     <SummaryRoute label="Delivery" address={destination.address} marker="D" />
@@ -352,11 +377,15 @@ export function ParcelBookingPage() {
                     <div className="flex items-center justify-between text-[11px] text-[#737B86]"><span>Driving distance</span><span className="font-semibold text-[#111315]">{Number(quote.distance_miles).toFixed(2)} mi</span></div>
                     <div className="mt-2 flex items-center justify-between text-[11px] text-[#737B86]"><span>Rate</span><span className="font-semibold text-[#111315]">KSh 100 / mile</span></div>
                     <div className="my-3 border-t border-dashed border-[#ECEEF2]" />
-                    <div className="flex items-center justify-between"><span className="text-xs font-bold text-[#111315]">Delivery charge</span><span className="text-lg font-extrabold tracking-tight text-[#111315]">{formatKsh(quote.delivery_fee_ksh)}</span></div>
+                    <div className="flex items-center justify-between"><span className="text-xs font-bold text-[#111315]">Calculated price</span><span className="text-lg font-extrabold tracking-tight text-[#111315]">{formatKsh(quote.delivery_fee_ksh)}</span></div>
                     <p className="mt-1 text-[9px] text-[#9299A3]">About {formatDuration(quote.duration_seconds)} by road · No extra weight fee</p>
+                    <label className="mt-4 block border-t border-[#ECEEF2] pt-3">
+                      <span className="mb-1.5 block text-[10px] font-semibold text-[#515965]">Your offer (KSh)</span>
+                      <input type="number" min="1" max="1000000" step="1" inputMode="numeric" value={proposedPrice} onChange={(event) => setProposedPrice(event.target.value)} className="input-field" required />
+                    </label>
                   </div>
                   <button type="submit" disabled={orderMutation.isPending} className="brand-btn mt-4 min-h-12 w-full">
-                    {orderMutation.isPending ? "Placing order…" : "Confirm and Place Order"} <ArrowRight size={16} />
+                    {orderMutation.isPending ? (photoFile ? "Uploading photo and sending…" : "Sending request…") : "Send for price review"} <ArrowRight size={16} />
                   </button>
                 </form>
               )}
@@ -462,7 +491,7 @@ export function CustomerTrackingPage() {
         {!reference && <CustomerOrdersPageCompact />}
         {tracking.isLoading && reference && <LoadingCard />}
         {tracking.error && <ErrorNotice message={tracking.error.message} />}
-        {tracking.data && <TrackingDetail order={tracking.data.order} driverName={tracking.data.driver?.full_name || null} />}
+        {tracking.data && <TrackingDetail order={tracking.data.order} negotiation={tracking.data.negotiation} driverName={tracking.data.driver?.full_name || null} />}
       </div>
     </PageShell>
   );
@@ -481,7 +510,7 @@ export function CustomerOrderDetailPage() {
     <PageShell eyebrow="Delivery tracking" title="Your parcel" subtitle="We’ll refresh delivery progress automatically.">
       <div className="mx-auto max-w-[1000px]">
         {order.isLoading ? <LoadingCard /> : order.error ? <ErrorNotice message={order.error.message} /> : order.data ? (
-          <TrackingDetail order={order.data.order} driverName={order.data.driver?.full_name || null} />
+          <TrackingDetail order={order.data.order} negotiation={order.data.negotiation} driverName={order.data.driver?.full_name || null} />
         ) : <ErrorNotice message="Delivery not found." />}
       </div>
     </PageShell>
@@ -521,13 +550,24 @@ function CustomerOrdersPageCompact() {
   );
 }
 
-function TrackingDetail({ order, driverName }: { order: Trip; driverName: string | null }) {
+function TrackingDetail({ order, negotiation, driverName }: {
+  order: Trip;
+  negotiation: ParcelNegotiation;
+  driverName: string | null;
+}) {
   const mapsConfig = useQuery({ queryKey: ["maps", "config"], queryFn: mapsApi.config, staleTime: 5 * 60 * 1000 });
   const [pickup, destination] = useMemo(() => [
     { address: order.pickup_location, latitude: order.pickup_latitude, longitude: order.pickup_longitude },
     { address: order.destination, latitude: order.destination_latitude, longitude: order.destination_longitude },
   ], [order]);
-  const activeIndex = order.trip_status === "requested" ? -1 : TRACKING_STEPS.findIndex(([status]) => status === order.trip_status);
+  const normalizedStatus: Trip["trip_status"] = ({
+    requested: "pending_negotiation",
+    accepted: "driver_assigned",
+    arrived: "pickup_in_progress",
+    in_progress: "in_transit",
+    completed: "delivered",
+  } as Partial<Record<Trip["trip_status"], Trip["trip_status"]>>)[order.trip_status] || order.trip_status;
+  const activeIndex = TRACKING_STEPS.findIndex(([status]) => status === normalizedStatus);
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.85fr)]">
       <section className="overflow-hidden rounded-[22px] border border-[#ECEEF2] bg-white p-2 shadow-[0_8px_24px_rgba(17,19,21,0.05)]">
@@ -540,8 +580,16 @@ function TrackingDetail({ order, driverName }: { order: Trip; driverName: string
           <p className="text-[10px] text-white/55">Order reference</p>
           <p className="mt-1 text-lg font-extrabold">{order.order_reference || `#${order.id}`}</p>
           <span className="mt-3 inline-flex rounded-full bg-[#F5A623] px-3 py-1.5 text-[10px] font-bold capitalize text-[#111315]">{order.trip_status.replace(/_/g, " ")}</span>
-          <p className="mt-3 text-[10px] text-white/65">{order.distance_miles?.toFixed(2)} miles · {formatKsh(order.delivery_fee_ksh || 0)}</p>
+          <p className="mt-3 text-[10px] text-white/65">{order.distance_miles?.toFixed(2)} miles · calculated {formatKsh(order.original_delivery_fee_ksh ?? order.delivery_fee_ksh ?? 0)}</p>
+          {order.agreed_delivery_fee_ksh != null && <p className="mt-1 text-[10px] font-semibold text-white">Agreed delivery fee · {formatKsh(order.agreed_delivery_fee_ksh)}</p>}
         </div>
+        {order.parcel_photo_url && <img src={order.parcel_photo_url} alt="Customer-provided parcel" className="max-h-60 w-full rounded-[18px] border border-[#ECEEF2] object-cover" />}
+        <DeliveryVehicleAnimation
+          bookingId={order.id}
+          confirmed={!!order.confirmed_at}
+          agreedPriceKsh={order.agreed_delivery_fee_ksh}
+        />
+        <CustomerNegotiationPanel order={order} negotiation={negotiation} />
         {driverName && (
           <div className="rounded-[20px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)]">
             <p className="text-[10px] text-[#9299A3]">Your driver</p>
@@ -554,7 +602,7 @@ function TrackingDetail({ order, driverName }: { order: Trip; driverName: string
           <div className="mt-4 space-y-0">
             <TimelineItem label="Order received" detail={formatDate(order.created_at)} active={order.trip_status !== "cancelled"} done={order.trip_status !== "cancelled"} />
             {TRACKING_STEPS.map(([status, label], index) => (
-              <TimelineItem key={status} label={label} detail={status === order.trip_status ? "Current status" : undefined} active={order.trip_status !== "cancelled"} done={activeIndex >= index} current={status === order.trip_status} last={index === TRACKING_STEPS.length - 1} />
+              <TimelineItem key={status} label={label} detail={status === normalizedStatus ? "Current status" : undefined} active={order.trip_status !== "cancelled"} done={activeIndex >= index} current={status === normalizedStatus} last={index === TRACKING_STEPS.length - 1} />
             ))}
             {order.trip_status === "cancelled" && <TimelineItem label="Cancelled" active done last />}
           </div>
@@ -564,7 +612,88 @@ function TrackingDetail({ order, driverName }: { order: Trip; driverName: string
   );
 }
 
-function ParcelRouteMap({
+function CustomerNegotiationPanel({ order, negotiation }: {
+  order: Trip;
+  negotiation: ParcelNegotiation;
+}) {
+  const queryClient = useQueryClient();
+  const [counterAmount, setCounterAmount] = useState("");
+  const currentOffer = negotiation.current_offer;
+  const isOpen = !order.confirmed_at && order.trip_status !== "cancelled";
+  const canRespond = isOpen && currentOffer?.actor_role === "operator";
+  const mutation = useMutation({
+    mutationFn: (action: { action: "accept" | "counteroffer" | "reject"; amount_ksh?: number }) =>
+      customerApi.negotiate(order.id, action),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["customer", "order", order.id] }),
+        queryClient.invalidateQueries({ queryKey: ["customer", "track", order.order_reference] }),
+        queryClient.invalidateQueries({ queryKey: ["customer", "orders"] }),
+      ]);
+    },
+  });
+  useEffect(() => {
+    setCounterAmount(currentOffer?.amount_ksh == null ? "" : String(currentOffer.amount_ksh));
+  }, [currentOffer?.id, currentOffer?.amount_ksh]);
+
+  const submitCounter = () => {
+    const amount = Number(counterAmount);
+    if (Number.isInteger(amount) && amount > 0 && amount <= 1_000_000) {
+      mutation.mutate({ action: "counteroffer", amount_ksh: amount });
+    }
+  };
+
+  return (
+    <section className="rounded-[20px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)]">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xs font-extrabold text-[#111315]">Price negotiation</h2>
+          <p className="mt-1 text-[10px] text-[#737B86]">Calculated at KSh 100 per driving mile · weight adds no fee.</p>
+        </div>
+        {order.confirmed_at && <span className="rounded-full bg-green-50 px-2.5 py-1 text-[9px] font-bold text-green-800">Agreed</span>}
+      </div>
+      {currentOffer ? (
+        <div className="mt-3 rounded-[14px] bg-[#F8F9FB] p-3">
+          <p className="text-[9px] text-[#737B86]">Current {currentOffer.actor_role === "customer" ? "customer" : "operator"} offer</p>
+          <p className="mt-1 text-lg font-extrabold text-[#111315]">{formatKsh(currentOffer.amount_ksh || 0)}</p>
+          {negotiation.awaiting_role && isOpen && (
+            <p className="mt-1 text-[9px] text-[#737B86]">Awaiting {negotiation.awaiting_role} response.</p>
+          )}
+        </div>
+      ) : <p className="mt-3 text-[10px] text-[#737B86]">No offer has been recorded yet.</p>}
+
+      {canRespond && (
+        <div className="mt-3 space-y-2">
+          <button type="button" onClick={() => mutation.mutate({ action: "accept" })} disabled={mutation.isPending} className="brand-btn min-h-10 w-full py-2 text-[10px]">
+            <Check size={14} /> Accept {formatKsh(currentOffer?.amount_ksh || 0)}
+          </button>
+          <div className="flex gap-2">
+            <input type="number" min="1" max="1000000" step="1" inputMode="numeric" value={counterAmount} onChange={(event) => setCounterAmount(event.target.value)} className="input-field min-w-0 flex-1" aria-label="Counteroffer in Kenyan shillings" />
+            <button type="button" onClick={submitCounter} disabled={mutation.isPending || !counterAmount} className="outline-btn px-3 text-[10px]">Counter</button>
+          </div>
+          <button type="button" onClick={() => mutation.mutate({ action: "reject" })} disabled={mutation.isPending} className="w-full py-2 text-[10px] font-semibold text-red-700">Reject offer</button>
+        </div>
+      )}
+      {mutation.error && <p role="alert" className="mt-2 text-[10px] text-red-700">{mutation.error.message}</p>}
+
+      {negotiation.history.length > 0 && (
+        <ol className="mt-4 space-y-2 border-t border-[#ECEEF2] pt-3">
+          {negotiation.history.map((event) => (
+            <li key={event.id} className="flex items-start justify-between gap-3 text-[9px]">
+              <span className="text-[#515965]">
+                {event.actor_role === "customer" ? "You" : "Operator"} {event.action.replace(/_/g, " ")}
+                {event.amount_ksh != null ? ` · ${formatKsh(event.amount_ksh)}` : ""}
+              </span>
+              <time className="shrink-0 text-[#9299A3]" dateTime={event.created_at}>{formatDate(event.created_at)}</time>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+export function ParcelRouteMap({
   apiKey,
   pickup,
   destination,

@@ -9,7 +9,11 @@ export type UserRole =
 
 export type DriverVerificationStatus = "pending" | "approved" | "rejected" | "suspended";
 export type AvailabilityStatus = "online" | "offline" | "busy";
-export type TripStatus = "requested" | "accepted" | "arrived" | "picked_up" | "in_progress" | "completed" | "cancelled";
+export type TripStatus =
+  | "requested" | "pending_negotiation" | "awaiting_operator" | "counteroffered"
+  | "awaiting_driver" | "driver_assigned" | "pickup_in_progress" | "accepted"
+  | "arrived" | "picked_up" | "in_transit" | "in_progress" | "delivered"
+  | "completed" | "cancelled";
 export type EarningType = "trip_fare" | "bonus" | "quest_reward" | "adjustment";
 export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
 export type QuestPublicationStatus = "draft" | "published" | "paused" | "expired" | "archived";
@@ -61,6 +65,11 @@ export interface Trip {
   distance_miles: number | null;
   rate_per_mile_ksh: number | null;
   delivery_fee_ksh: number | null;
+  original_delivery_fee_ksh: number | null;
+  agreed_delivery_fee_ksh: number | null;
+  negotiation_status: string | null;
+  confirmed_at: string | null;
+  parcel_photo_url: string | null;
   route_duration_seconds: number | null;
   route_polyline: string | null;
   parcel_category: string | null;
@@ -76,6 +85,26 @@ export interface Trip {
   started_at: string | null;
   completed_at: string | null;
   created_at: string;
+}
+
+export interface ParcelNegotiationEvent {
+  id: number;
+  actor_user_id: number | null;
+  actor_name: string | null;
+  actor_role: "customer" | "operator";
+  action: "offer" | "counteroffer" | "accept" | "reject";
+  amount_ksh: number | null;
+  offer_event_id: number | null;
+  created_at: string;
+}
+
+export interface ParcelNegotiation {
+  status: string | null;
+  current_offer: ParcelNegotiationEvent | null;
+  current_offer_accepted_by: Array<"customer" | "operator">;
+  awaiting_role: "customer" | "operator" | null;
+  agreed_price_ksh: number | null;
+  history: ParcelNegotiationEvent[];
 }
 
 export interface Earnings {

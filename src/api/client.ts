@@ -4,10 +4,9 @@ export async function apiRequest(
   input: RequestInfo | URL,
   init: RequestInit = {}
 ): Promise<Response> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...(init.headers as Record<string, string> || {}),
-  };
+  const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
+  const headers: Record<string, string> = { ...(init.headers as Record<string, string> || {}) };
+  if (!isFormData && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
   const token = (() => {
     try {
       return localStorage.getItem("zd_access_token");
