@@ -26,6 +26,8 @@ docker build --build-arg VITE_API_BASE_URL=/api -t zest-driver-frontend .
 
 For an operator-managed, eight-node edge-cache template, see [`deploy/cdn/README.md`](./deploy/cdn/README.md). It caches versioned public assets and explicitly public media only; API/auth requests bypass cache.
 
+The Netlify configuration proxies same-origin `/api/*` requests to the deployed Flask API and provides SPA history fallback. Update the API target in `netlify.toml` if the backend hostname changes.
+
 ## Checks
 
 ```bash
