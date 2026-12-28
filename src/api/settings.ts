@@ -12,7 +12,13 @@ export const settingsApi = {
 };
 
 export const mapsApi = {
-  config: () => apiJson<{ google_maps_enabled: boolean; offline_svg_available: boolean }>(`${BASE}/maps/config`),
+  config: () =>
+    apiJson<{
+      google_maps_enabled: boolean;
+      google_maps_browser_api_key: string;
+      google_maps_map_id: string;
+      offline_svg_available: boolean;
+    }>(`${BASE}/maps/config`),
 };
 
 export const integrationsApi = {
