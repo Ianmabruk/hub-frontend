@@ -19,7 +19,7 @@ const CustomerOrderDetailPage = lazy(() => import("@/customer/CustomerPages").th
 const CustomerProfilePage = lazy(() => import("@/customer/CustomerPages").then((module) => ({ default: module.CustomerProfilePage })));
 
 export default function App() {
-  const { hydrated, logout } = useAuth();
+  const { hydrated, logout, accessToken, user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -34,10 +34,27 @@ export default function App() {
   const openDashboard = (role?: string) => {
     navigate(role === "customer" ? "/customer/home" : role && role.includes("admin") ? "/admin/overview" : "/home", { replace: true });
   };
-  const authPage = (initialMode: "login" | "register", accountType: "driver" | "customer" = "driver") => (
-    <AuthPage initialMode={initialMode} accountType={accountType} onLogin={openDashboard} />
+  const authPage = (
+    initialMode: "login" | "register",
+    accountType: "driver" | "customer" = "driver",
+    afterLogin?: string,
+  ) => (
+    <AuthPage
+      initialMode={initialMode}
+      accountType={accountType}
+      onLogin={(role) => {
+        if (afterLogin && role === "customer") {
+          navigate(afterLogin, { replace: true });
+          return;
+        }
+        openDashboard(role);
+      }}
+    />
   );
   const authQueryMode = new URLSearchParams(location.search).get("mode");
+  const customerAuthNext = new URLSearchParams(location.search).get("next") === "/customer/send"
+    ? "/customer/send"
+    : undefined;
   const driverPage = (page: ReactNode) => (
     <ProtectedRoute requiredRole="driver">
       <DriverLayout onLogout={logout}>{page}</DriverLayout>
@@ -57,11 +74,23 @@ export default function App() {
           >
             <Suspense fallback={<RouteLoading />}>
               <Routes location={location}>
-                <Route path="/" element={<LandingPage onGetStarted={() => navigate("/auth")} />} />
+                <Route
+                  path="/"
+                  element={
+                    <LandingPage
+                      onGetStarted={() => navigate("/auth")}
+                      onSendParcel={() => navigate(
+                        accessToken && user?.role === "customer"
+                          ? "/customer/send"
+                          : "/customer/auth?next=%2Fcustomer%2Fsend",
+                      )}
+                    />
+                  }
+                />
                 <Route path="/auth" element={authPage(authQueryMode === "register" ? "register" : "login")} />
                 <Route path="/login" element={authPage("login")} />
                 <Route path="/signup" element={authPage("register")} />
-                <Route path="/customer/auth" element={authPage("login", "customer")} />
+                <Route path="/customer/auth" element={authPage("login", "customer", customerAuthNext)} />
                 <Route path="/customer/signup" element={authPage("register", "customer")} />
                 <Route path="/onboarding" element={<Navigate to="/signup" replace />} />
                 <Route

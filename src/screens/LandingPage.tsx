@@ -1,9 +1,8 @@
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
-import { Link } from "react-router-dom";
+import { ArrowRight, Package } from "lucide-react";
 import { TaxiSprite, ZestPinMark } from "@/components/BrandIcons";
 
-export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
+export function LandingPage({ onGetStarted, onSendParcel }: { onGetStarted: () => void; onSendParcel: () => void }) {
   const reduceMotion = useReducedMotion();
   const transition = reduceMotion ? { duration: 0.01 } : undefined;
 
@@ -54,10 +53,6 @@ export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
         </motion.p>
       </section>
 
-      <Link to="/customer/auth" className="absolute right-5 top-5 z-20 rounded-full border border-[#111315]/10 bg-white/40 px-4 py-2.5 text-[10px] font-bold text-[#111315] transition hover:bg-white/65 sm:right-8 sm:top-8">
-        Send a parcel
-      </Link>
-
       {!reduceMotion && (
         <motion.div
           aria-hidden="true"
@@ -75,18 +70,31 @@ export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
         </div>
       )}
 
-      <motion.button
-        type="button"
-        onClick={onGetStarted}
+      <motion.div
         initial={{ opacity: 0, y: reduceMotion ? 0 : 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={transition ?? { duration: 0.55, delay: 0.9, ease: [0.22, 1, 0.36, 1] }}
-        whileHover={reduceMotion ? undefined : { scale: 1.035, y: -2 }}
-        whileTap={{ scale: 0.975 }}
-        className="absolute bottom-9 z-20 inline-flex min-h-14 w-[min(100%-3rem,360px)] items-center justify-center gap-2 rounded-[16px] bg-[#111315] px-7 text-sm font-bold text-white shadow-[0_12px_28px_rgba(17,19,21,0.2)] transition-shadow hover:shadow-[0_16px_34px_rgba(17,19,21,0.24)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+        className="absolute bottom-9 z-20 flex w-[min(100%-3rem,620px)] flex-col gap-3 min-[420px]:flex-row"
       >
-        Get Started <ArrowRight size={17} />
-      </motion.button>
+        <motion.button
+          type="button"
+          onClick={onGetStarted}
+          whileHover={reduceMotion ? undefined : { scale: 1.035, y: -2 }}
+          whileTap={{ scale: 0.975 }}
+          className="inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-[16px] bg-[#111315] px-7 text-sm font-bold text-white shadow-[0_12px_28px_rgba(17,19,21,0.2)] transition-shadow hover:shadow-[0_16px_34px_rgba(17,19,21,0.24)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+        >
+          Get Started <ArrowRight size={17} />
+        </motion.button>
+        <motion.button
+          type="button"
+          onClick={onSendParcel}
+          whileHover={reduceMotion ? undefined : { scale: 1.035, y: -2 }}
+          whileTap={{ scale: 0.975 }}
+          className="inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-[16px] border border-[#111315]/10 bg-white/80 px-7 text-sm font-bold text-[#111315] shadow-[0_12px_28px_rgba(17,19,21,0.12)] transition hover:bg-white hover:shadow-[0_16px_34px_rgba(17,19,21,0.18)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#111315]"
+        >
+          <Package size={17} /> Send a Parcel <ArrowRight size={17} />
+        </motion.button>
+      </motion.div>
     </main>
   );
 }
