@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resolveApiBaseUrl } from "@/api/base";
 import { ApiError, apiJson, apiJsonPaginated } from "@/api/client";
 
 describe("API response handling", () => {
@@ -12,6 +13,11 @@ describe("API response handling", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("normalizes a configured API prefix and defaults to the same-origin API", () => {
+    expect(resolveApiBaseUrl(" https://api.example.com/api/ ")).toBe("https://api.example.com/api");
+    expect(resolveApiBaseUrl()).toBe("/api");
   });
 
   it("unwraps the Flask success envelope", async () => {

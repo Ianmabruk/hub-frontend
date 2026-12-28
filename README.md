@@ -1,11 +1,11 @@
-# The Hub — Driver Frontend
+# Zest Driver
 
-The Hub driver app and admin dashboard, built with React, TypeScript, Vite, Tailwind CSS, and Framer Motion.
+The Zest Driver web application and admin dashboard, built with React, TypeScript, Vite, Tailwind CSS, and Framer Motion.
 
 ## Requirements
 
 - Node.js 18+
-- The Hub Flask API running locally at `http://localhost:5000` (or configure `VITE_API_BASE_URL`)
+- The Zest Driver Flask API running locally at `http://localhost:5000` (or configure `VITE_API_BASE_URL`)
 
 ## Run locally
 
@@ -14,7 +14,15 @@ npm install
 npm run dev
 ```
 
-Vite serves the frontend at `http://localhost:5173` and proxies `/api` requests to the Flask API. For a different API host, set `VITE_API_BASE_URL` to its API prefix, such as `https://api.example.com/api`.
+Vite serves the frontend at `http://localhost:5173` and proxies `/api` requests to the Flask API. To use a different API host, set `VITE_API_BASE_URL` to its API prefix, such as `https://api.example.com/api`.
+
+## Production
+
+Build the static site with `npm run build`. The Docker image serves it with Nginx, proxies `/api` to the `backend` service, and falls back to `index.html` for client-side routes. For a standalone deployment, configure the web server to serve `dist/` with SPA history fallback and set `VITE_API_BASE_URL` at build time if the API is hosted elsewhere.
+
+```bash
+docker build --build-arg VITE_API_BASE_URL=/api -t zest-driver-frontend .
+```
 
 ## Checks
 
@@ -23,4 +31,4 @@ npm run build
 npm test
 ```
 
-Private service credentials belong in the backend's `.env`, never in frontend environment variables or browser code. Browser-exposed values such as a Google Maps JavaScript API key must be restricted for their intended origins and APIs.
+Private service credentials belong in the backend's `.env`, never in frontend environment variables or browser code. Browser-exposed values such as a Google Maps JavaScript API key must be restricted for their intended origins and APIs. See the backend README and `.env.example` for backend configuration.

@@ -16,9 +16,9 @@ const ITEMS = [
 ];
 
 export function AdminSidebar() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   return (
-    <aside className="w-64 bg-app border-r border-border-subtle flex flex-col hidden md:flex">
+    <aside className="flex h-full w-64 flex-col border-r border-border-subtle bg-app">
       <div className="p-5 border-b border-border-subtle">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-full bg-brand-primary flex items-center justify-center">
@@ -26,7 +26,7 @@ export function AdminSidebar() {
               <path d="M16 2C10.477 2 6 6.477 6 12c0 1.328 0.261 2.59 0.735 3.695L6.2 18.8l2.8 2.8c1.105 0.475 2.367 0.735 3.695 0.735h0c5.523 0 10-4.477 10-10C26 6.477 21.523 2 16 2Z" fill="white" />
             </svg>
           </div>
-          <span className="font-bold text-ink text-sm">The Hub Admin</span>
+          <span className="font-bold text-ink text-sm">Zest Admin</span>
         </div>
         <p className="text-xs text-text-muted mt-1">{user?.role.replace(/_/g, " ").toUpperCase()}</p>
       </div>
@@ -55,7 +55,7 @@ export function AdminSidebar() {
       <div className="p-4 border-t border-border-subtle">
         <button
           className="w-full py-2 rounded-card border border-border-subtle text-xs font-semibold text-danger-delta hover:bg-danger-delta/5 transition"
-          onClick={() => {}}
+          onClick={logout}
         >
           <LogOut size={16} className="mr-2" /> Sign out
         </button>

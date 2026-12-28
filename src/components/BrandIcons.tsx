@@ -1,8 +1,9 @@
 import type { SVGProps } from "react";
+import { motion } from "framer-motion";
 
 type IconProps = SVGProps<SVGSVGElement>;
 
-export function HubPinMark({ className, ...props }: IconProps) {
+export function ZestPinMark({ className, ...props }: IconProps) {
   return (
     <svg
       viewBox="0 0 72 84"
@@ -19,7 +20,14 @@ export function HubPinMark({ className, ...props }: IconProps) {
         strokeLinejoin="round"
       />
       <circle cx="36" cy="31" r="16" fill="#FFF8E9" stroke="#111315" strokeWidth="3" />
-      <path d="M36 15v32M20 31h32M25 20l22 22M47 20 25 42" stroke="#F5A623" strokeWidth="3" />
+      <motion.g
+        initial={{ opacity: 0, scale: 0.65, rotate: -18 }}
+        animate={{ opacity: 1, scale: 1, rotate: 0 }}
+        transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
+        style={{ transformOrigin: "36px 31px" }}
+      >
+        <path d="M36 15v32M20 31h32M25 20l22 22M47 20 25 42" stroke="#F5A623" strokeWidth="3" />
+      </motion.g>
       <path d="M27 54h18l4 5v8H23v-8l4-5Z" fill="#111315" />
       <path d="M29 56h14l2 4H27l2-4Z" fill="#DCE8EF" />
       <circle cx="29" cy="67" r="2" fill="#111315" />

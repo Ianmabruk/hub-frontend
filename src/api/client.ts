@@ -1,3 +1,5 @@
+import { API_BASE_URL } from "@/api/base";
+
 export async function apiRequest(
   input: RequestInfo | URL,
   init: RequestInit = {}
@@ -23,8 +25,7 @@ export async function apiRequest(
     try {
       const refresh = localStorage.getItem("zd_refresh_token");
       if (refresh) {
-        const apiBase = (import.meta as ImportMeta & { env: { VITE_API_BASE_URL?: string } }).env.VITE_API_BASE_URL || "/api";
-        const rr = await fetch(`${apiBase}/v1/auth/refresh`, {
+        const rr = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

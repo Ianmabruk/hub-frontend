@@ -51,11 +51,11 @@
     @apply border-brand-primary outline-none;
     box-shadow: 0 0 0 3px rgba(245, 166, 35, 0.16);
   }
-  .phone-scroll {
+  .app-scroll {
     scrollbar-width: none;
     -ms-overflow-style: none;
   }
-  .phone-scroll::-webkit-scrollbar {
+  .app-scroll::-webkit-scrollbar {
     display: none;
   }
 }

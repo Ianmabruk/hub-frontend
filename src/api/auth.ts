@@ -1,6 +1,7 @@
 import { apiJson, apiRequest } from "@/api/client";
+import { API_BASE_URL } from "@/api/base";
 
-const BASE = "/api/v1/auth";
+const BASE = `${API_BASE_URL}/v1/auth`;
 
 export const authApi = {
   register: (body: { email: string; password: string; full_name: string; phone_number?: string }) =>

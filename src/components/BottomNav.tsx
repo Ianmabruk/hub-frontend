@@ -14,9 +14,9 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Driver navigation"
-      className="absolute inset-x-0 bottom-0 z-40 border-t border-[#ECEEF2] bg-white/95 px-2 pb-[max(env(safe-area-inset-bottom),8px)] pt-2 backdrop-blur-xl"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#ECEEF2] bg-white/95 px-2 pb-[max(env(safe-area-inset-bottom),8px)] pt-2 backdrop-blur-xl lg:hidden"
     >
-      <div className="mx-auto flex h-[54px] max-w-[390px] items-center justify-between gap-1">
+      <div className="mx-auto flex h-[54px] w-full items-center justify-between gap-1">
         {NAV.map(({ href, label, icon: Icon }) => (
           <NavLink
             key={href}

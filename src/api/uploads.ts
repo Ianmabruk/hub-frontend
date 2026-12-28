@@ -1,6 +1,7 @@
 import { apiJson } from "@/api/client";
+import { API_BASE_URL } from "@/api/base";
 
-const BASE = "/api/v1/uploads";
+const BASE = `${API_BASE_URL}/v1/uploads`;
 
 export const uploadsApi = {
   profileImage: (file: File) => {

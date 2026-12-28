@@ -10,7 +10,9 @@ export function AdminHeader() {
       <div className="flex items-center gap-3">
         <button
           onClick={() => setSidebarOpen(!sidebarOpen)}
-          className="p-2 rounded-md text-text-muted hover:bg-surface hover:text-ink transition md:hidden"
+          aria-label={sidebarOpen ? "Close admin menu" : "Open admin menu"}
+          aria-expanded={sidebarOpen}
+          className="flex h-10 w-10 items-center justify-center rounded-xl text-text-muted transition hover:bg-surface hover:text-ink md:hidden"
         >
           <Menu size={20} />
         </button>

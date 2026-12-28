@@ -1,7 +1,8 @@
 import { apiJson } from "@/api/client";
+import { API_BASE_URL } from "@/api/base";
 import type { Quest } from "@/types";
 
-const BASE = "/api/v1/quests";
+const BASE = `${API_BASE_URL}/v1/quests`;
 
 export const questsApi = {
   list: () => apiJson<Quest[]>(`${BASE}`),

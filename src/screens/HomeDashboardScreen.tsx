@@ -63,7 +63,7 @@ export function HomeDashboardScreen({ onLogout }: HomeDashboardScreenProps) {
 
   if (dashboardQuery.isLoading) {
     return (
-      <div className="flex h-full flex-col gap-4 bg-[#F8F9FB] px-4 pb-8 pt-16">
+      <div className="flex min-h-[100svh] flex-col gap-4 bg-[#F8F9FB] px-4 pb-8 pt-6 md:px-8 md:pt-8">
         <div className="h-16 animate-pulse rounded-2xl bg-[#ECEEF2]" />
         <div className="h-48 animate-pulse rounded-[22px] bg-[#ECEEF2]" />
         <div className="h-28 animate-pulse rounded-[22px] bg-[#ECEEF2]" />
@@ -73,8 +73,8 @@ export function HomeDashboardScreen({ onLogout }: HomeDashboardScreenProps) {
   }
 
   return (
-    <main className="flex h-full min-h-0 flex-col bg-[#F8F9FB]">
-      <header className="flex items-center justify-between gap-3 px-5 pb-3 pt-16">
+    <main className="flex h-[100svh] min-h-[600px] flex-col overflow-hidden bg-[#F8F9FB]">
+      <header className="flex items-center justify-between gap-3 px-5 pb-3 pt-5 md:px-8 md:pb-5 md:pt-8">
         <div className="min-w-0">
           <p className="text-[11px] font-medium text-[#8E95A2]">{getGreeting()}, {firstName}</p>
           <h1 className="mt-0.5 text-[22px] font-extrabold leading-tight tracking-[-0.04em] text-[#111315]">Your dashboard</h1>
@@ -94,16 +94,17 @@ export function HomeDashboardScreen({ onLogout }: HomeDashboardScreenProps) {
         </div>
       </header>
 
-      <div className="phone-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-24">
+      <div className="app-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-24 md:px-8 md:pb-8">
         {dashboardQuery.error && (
-          <div role="alert" className="mb-3 flex items-start gap-2 rounded-2xl border border-red-100 bg-red-50 p-3 text-xs text-red-700">
+          <div role="alert" className="mx-auto mb-4 flex max-w-[1600px] items-start gap-2 rounded-2xl border border-red-100 bg-red-50 p-3 text-xs text-red-700">
             <AlertCircle size={15} className="mt-0.5 shrink-0" />
             <span className="flex-1">Unable to refresh your dashboard. {dashboardQuery.error.message}</span>
             <button type="button" onClick={() => dashboardQuery.refetch()} className="font-semibold underline">Retry</button>
           </div>
         )}
 
-        <section className="mb-3 flex items-center justify-between rounded-[18px] border border-[#ECEEF2] bg-white px-3.5 py-3 shadow-[0_4px_16px_rgba(17,19,21,0.035)]">
+        <div className="mx-auto grid w-full max-w-[1600px] grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-12 lg:gap-5">
+        <section className="flex items-center justify-between rounded-[18px] border border-[#ECEEF2] bg-white px-3.5 py-3 shadow-[0_4px_16px_rgba(17,19,21,0.035)] lg:col-span-4">
           <div className="flex items-center gap-2.5">
             <span className={`h-2.5 w-2.5 rounded-full ${isOnline ? "status-online bg-[#16A34A]" : "bg-[#9CA3AF]"}`} />
             <div>
@@ -130,14 +131,14 @@ export function HomeDashboardScreen({ onLogout }: HomeDashboardScreenProps) {
           </p>
         )}
 
-        <section className="mb-3 overflow-hidden rounded-[22px] border border-[#ECEEF2] bg-white p-2 shadow-[0_8px_24px_rgba(17,19,21,0.05)]">
-          <div className="relative h-[178px] overflow-hidden rounded-[16px]">
+        <section className="overflow-hidden rounded-[22px] border border-[#ECEEF2] bg-white p-2 shadow-[0_8px_24px_rgba(17,19,21,0.05)] md:col-span-2 lg:col-span-8 lg:row-span-2">
+          <div className="relative h-[190px] overflow-hidden rounded-[16px] md:h-[280px]">
             <CityMapCanvas className="h-full w-full" compact />
           </div>
           <div className="flex items-center justify-between gap-3 px-2 pb-1 pt-3">
             <div>
               <p className="text-xs font-bold text-[#111315]">The city is yours</p>
-              <p className="mt-0.5 text-[10px] text-[#8E95A2]">Illustrated map preview</p>
+              <p className="mt-0.5 text-[10px] text-[#8E95A2]">Your driver map</p>
             </div>
             <button type="button" onClick={() => navigate("/drive")} className="flex h-9 items-center gap-1.5 rounded-full bg-[#F3F4F6] px-3 text-[10px] font-semibold text-[#414852] transition hover:bg-[#ECEEF2]">
               Explore <ArrowRight size={13} />
@@ -145,14 +146,14 @@ export function HomeDashboardScreen({ onLogout }: HomeDashboardScreenProps) {
           </div>
         </section>
 
-        <section className="mb-4 flex items-center justify-between gap-3 rounded-[20px] bg-[#1E2024] p-4 text-white shadow-[0_8px_22px_rgba(17,19,21,0.12)]">
+        <section className="flex items-center justify-between gap-3 rounded-[20px] bg-[#1E2024] p-4 text-white shadow-[0_8px_22px_rgba(17,19,21,0.12)] lg:col-span-4">
           <div className="flex items-start gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-[#F5A623] text-[#111315]">
               <MapPin size={18} />
             </span>
             <div>
               <p className="text-xs font-bold">Ready for your next trip?</p>
-              <p className="mt-1 max-w-[190px] text-[10px] leading-4 text-white/65">
+              <p className="mt-1 max-w-[280px] text-[10px] leading-4 text-white/65">
                 Go online when you’re ready to receive trip requests.
               </p>
             </div>
@@ -167,7 +168,7 @@ export function HomeDashboardScreen({ onLogout }: HomeDashboardScreenProps) {
           </button>
         </section>
 
-        <section className="mb-4">
+        <section className="md:col-span-2 lg:col-span-8">
           <div className="mb-2.5 flex items-center justify-between px-1">
             <div>
               <h2 className="text-sm font-extrabold text-[#111315]">Your earnings</h2>
@@ -192,7 +193,7 @@ export function HomeDashboardScreen({ onLogout }: HomeDashboardScreenProps) {
           )}
         </section>
 
-        <section className="mb-4 grid grid-cols-3 gap-2">
+        <section className="grid grid-cols-3 gap-2 md:col-span-2 lg:col-span-4 lg:grid-cols-1 xl:grid-cols-3">
           <MetricTile
             label="Today"
             value={dailyEarningsQuery.isLoading ? "…" : dailyEarningsQuery.error ? "—" : formatMoney(earningsToday)}
@@ -202,7 +203,7 @@ export function HomeDashboardScreen({ onLogout }: HomeDashboardScreenProps) {
           <MetricTile label="Rating" value={driver?.rating == null ? "—" : driver.rating.toFixed(2)} icon={<Star size={16} />} />
         </section>
 
-        <section className="mb-4">
+        <section className="md:col-span-2 lg:col-span-8">
           <div className="mb-2.5 flex items-end justify-between px-1">
             <div>
               <h2 className="text-sm font-extrabold text-[#111315]">Quests</h2>
@@ -237,7 +238,7 @@ export function HomeDashboardScreen({ onLogout }: HomeDashboardScreenProps) {
           {joinQuestMutation.error && <p role="alert" className="mt-2 text-[10px] text-red-700">{joinQuestMutation.error.message}</p>}
         </section>
 
-        <section className="mb-4 rounded-[20px] border border-[#ECEEF2] bg-white p-4 shadow-[0_8px_24px_rgba(17,19,21,0.04)]">
+        <section className="rounded-[20px] border border-[#ECEEF2] bg-white p-4 shadow-[0_8px_24px_rgba(17,19,21,0.04)] lg:col-span-4">
           <div className="mb-3 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-extrabold text-[#111315]">Your standing</h2>
@@ -252,7 +253,7 @@ export function HomeDashboardScreen({ onLogout }: HomeDashboardScreenProps) {
           </div>
         </section>
 
-        <section className="mb-2">
+        <section className="md:col-span-2 lg:col-span-8">
           <div className="mb-2.5 px-1">
             <h2 className="text-sm font-extrabold text-[#111315]">Ways to earn</h2>
             <p className="mt-0.5 text-[10px] text-[#8E95A2]">Choose the work that fits your day</p>
@@ -274,6 +275,7 @@ export function HomeDashboardScreen({ onLogout }: HomeDashboardScreenProps) {
             />
           </div>
         </section>
+        </div>
       </div>
     </main>
   );

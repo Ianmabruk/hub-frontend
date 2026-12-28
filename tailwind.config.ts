@@ -8,9 +8,9 @@ export default {
   theme: {
     extend: {
       colors: {
-        canvas: "#ECEEF2",
+        canvas: "#F3F4F6",
         app: "#FFFFFF",
-        surface: "#F7F8FA",
+        surface: "#F8F9FB",
         splash: "#F4A62A",
         brand: {
           primary: "#F5A623",
@@ -22,13 +22,13 @@ export default {
           muted: "#8E95A2",
         },
         border: {
-          subtle: "#E6E9EF",
+          subtle: "#ECEEF2",
         },
         success: "#16A34A",
         danger: "#DC2626",
       },
       borderRadius: {
-        card: "18px",
+        card: "20px",
         pill: "9999px",
       },
       fontFamily: {
@@ -36,8 +36,7 @@ export default {
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       boxShadow: {
-        frame: "0 24px 48px -12px rgba(17, 19, 21, 0.18)",
-        card: "0 2px 8px -2px rgba(17, 19, 21, 0.06)",
+        card: "0 8px 24px rgba(17, 19, 21, 0.05)",
         ambient: "0 0 40px rgba(245, 166, 35, 0.10)",
       },
       animation: {

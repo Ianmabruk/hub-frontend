@@ -1,7 +1,8 @@
 import { apiJson, apiJsonPaginated } from "@/api/client";
+import { API_BASE_URL } from "@/api/base";
 import type { Driver, Trip, Earnings, DashboardSummary, QuestWithProgress, Notification } from "@/types";
 
-const BASE = "/api/v1";
+const BASE = `${API_BASE_URL}/v1`;
 
 export const driverApi = {
   profile: () => apiJson<{ user: any; driver: Driver | null }>(`${BASE}/driver/profile`),

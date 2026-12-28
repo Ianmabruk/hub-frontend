@@ -1,19 +1,20 @@
 import { apiJson } from "@/api/client";
+import { API_BASE_URL } from "@/api/base";
 import type { IntegrationStatus } from "@/types";
 
-const BASE = "/api/v1";
+const BASE = `${API_BASE_URL}/v1`;
 
 export const settingsApi = {
   public: () => apiJson<Record<string, string>>(`${BASE}/settings/public`),
-  adminList: () => apiJson<any[]>(`/api/v1/admin/settings`),
+  adminList: () => apiJson<any[]>(`${BASE}/admin/settings`),
   adminUpdate: (body: Record<string, unknown>) =>
-    apiJson(`/api/v1/admin/settings`, { method: "PATCH", body: JSON.stringify(body) }),
+    apiJson(`${BASE}/admin/settings`, { method: "PATCH", body: JSON.stringify(body) }),
 };
 
 export const mapsApi = {
-  config: () => apiJson<{ google_maps_enabled: boolean; offline_svg_available: boolean }>(`/api/v1/maps/config`),
+  config: () => apiJson<{ google_maps_enabled: boolean; offline_svg_available: boolean }>(`${BASE}/maps/config`),
 };
 
 export const integrationsApi = {
-  status: () => apiJson<IntegrationStatus>(`/api/v1/integrations/status`),
+  status: () => apiJson<IntegrationStatus>(`${BASE}/integrations/status`),
 };

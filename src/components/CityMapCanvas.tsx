@@ -95,11 +95,11 @@ export function CityMapCanvas({
 
       <div className={`absolute left-3 top-3 flex items-center gap-2 rounded-full border border-white/80 bg-white/90 px-3 py-1.5 shadow-[0_4px_14px_rgba(17,19,21,0.08)] backdrop-blur ${compact ? "text-[10px]" : "text-xs"}`}>
         <span className="h-2 w-2 rounded-full bg-[#F5A623]" />
-        <span className="font-semibold text-[#111315]">Illustrated map preview</span>
+        <span className="font-semibold text-[#111315]">Street map</span>
       </div>
       <div className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-[#1C1F24] px-3 py-2 text-[10px] font-semibold text-white shadow-lg">
         <MapPin size={12} className="text-[#F5A623]" />
-        <span>Midtown · sample map</span>
+        <span>Offline map</span>
       </div>
     </div>
   );

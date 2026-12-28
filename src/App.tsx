@@ -1,144 +1,71 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { AnimatePresence, motion, MotionConfig } from "framer-motion";
-import { Monitor } from "lucide-react";
-import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { AdminApp } from "@/admin/AdminApp";
-import { BottomNav } from "@/components/BottomNav";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { DriverLayout } from "@/components/DriverLayout";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
-import { HubLogoMark } from "@/components/HubLogoMark";
-import { AuthSheetScreen } from "@/screens/AuthSheetScreen";
-import { HomeDashboardScreen } from "@/screens/HomeDashboardScreen";
-import { MapTransitionScreen } from "@/screens/MapTransitionScreen";
-import { OnboardingScreen } from "@/screens/OnboardingScreen";
-import { SecondaryTabsScreen } from "@/screens/SecondaryTabsScreen";
-import { SplashRouteScreen } from "@/screens/SplashRouteScreen";
+import { LandingPage } from "@/screens/LandingPage";
 import { useAuth } from "@/hooks/useAuth";
-import { useDriverAppState } from "@/state/useDriverAppState";
+
+const AuthPage = lazy(() => import("@/screens/AuthPage").then((module) => ({ default: module.AuthPage })));
+const HomeDashboardScreen = lazy(() => import("@/screens/HomeDashboardScreen").then((module) => ({ default: module.HomeDashboardScreen })));
+const SecondaryTabsScreen = lazy(() => import("@/screens/SecondaryTabsScreen").then((module) => ({ default: module.SecondaryTabsScreen })));
+const AdminApp = lazy(() => import("@/admin/AdminApp").then((module) => ({ default: module.AdminApp })));
 
 export default function App() {
   const { hydrated, logout } = useAuth();
-  const { viewMode, setViewMode } = useDriverAppState();
   const location = useLocation();
   const navigate = useNavigate();
 
-  if (!hydrated) {
+  if (!hydrated && location.pathname !== "/") {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-canvas">
-        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-card">
-          <HubLogoMark size={32} />
-        </div>
+      <div className="flex min-h-[100svh] items-center justify-center bg-[#F4A62A]">
+        <div className="h-10 w-10 animate-pulse rounded-full bg-[#111315]/15" aria-label="Loading Zest Driver" />
       </div>
     );
   }
 
-  const isAdminRoute = location.pathname.startsWith("/admin");
+  const openDashboard = (role?: string) => {
+    navigate(role && role.includes("admin") ? "/admin/overview" : "/home", { replace: true });
+  };
+  const authPage = (initialMode: "login" | "register") => (
+    <AuthPage initialMode={initialMode} onLogin={openDashboard} />
+  );
+  const authQueryMode = new URLSearchParams(location.search).get("mode");
+  const driverPage = (page: ReactNode) => (
+    <ProtectedRoute>
+      <DriverLayout onLogout={logout}>{page}</DriverLayout>
+    </ProtectedRoute>
+  );
 
   return (
-    <div className="min-h-screen bg-app font-sans text-ink">
-      <MotionConfig transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}>
+    <div className="min-h-screen bg-white font-sans text-ink">
+      <MotionConfig reducedMotion="user" transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={location.pathname}
             className="min-h-screen"
-            initial={{ opacity: 0, y: 14 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
+            exit={{ opacity: 0, y: -4 }}
           >
-            <Routes location={location}>
-              {!isAdminRoute ? (
-                <>
-                  <Route
-                    path="/"
-                    element={
-                      <PhoneFrame viewMode={viewMode} setViewMode={setViewMode}>
-                        <SplashRouteScreen onFinish={() => navigate("/onboarding")} />
-                      </PhoneFrame>
-                    }
-                  />
-                  <Route
-                    path="/onboarding"
-                    element={
-                      <PhoneFrame viewMode={viewMode} setViewMode={setViewMode}>
-                        <OnboardingScreen onFinish={(mode) => navigate(`/auth?mode=${mode}`)} />
-                      </PhoneFrame>
-                    }
-                  />
-                  <Route
-                    path="/auth"
-                    element={
-                      <PhoneFrame viewMode={viewMode} setViewMode={setViewMode}>
-                        <AuthSheetScreen onLogin={() => navigate("/home")} />
-                      </PhoneFrame>
-                    }
-                  />
-                  <Route
-                    path="/map-transition"
-                    element={
-                      <PhoneFrame viewMode={viewMode} setViewMode={setViewMode}>
-                        <MapTransitionScreen onFinish={() => navigate("/home")} />
-                      </PhoneFrame>
-                    }
-                  />
-                  <Route
-                    path="/home"
-                    element={
-                      <ProtectedRoute>
-                        <PhoneFrame viewMode={viewMode} setViewMode={setViewMode} showBottomNav>
-                          <HomeDashboardScreen onLogout={logout} />
-                        </PhoneFrame>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/drive"
-                    element={
-                      <ProtectedRoute>
-                        <PhoneFrame viewMode={viewMode} setViewMode={setViewMode} showBottomNav>
-                          <SecondaryTabsScreen initialTab="drive" onLogout={logout} />
-                        </PhoneFrame>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/earnings"
-                    element={
-                      <ProtectedRoute>
-                        <PhoneFrame viewMode={viewMode} setViewMode={setViewMode} showBottomNav>
-                          <SecondaryTabsScreen initialTab="earnings" onLogout={logout} />
-                        </PhoneFrame>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/inbox"
-                    element={
-                      <ProtectedRoute>
-                        <PhoneFrame viewMode={viewMode} setViewMode={setViewMode} showBottomNav>
-                          <SecondaryTabsScreen initialTab="inbox" onLogout={logout} />
-                        </PhoneFrame>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/account"
-                    element={
-                      <ProtectedRoute>
-                        <PhoneFrame viewMode={viewMode} setViewMode={setViewMode} showBottomNav>
-                          <SecondaryTabsScreen initialTab="account" onLogout={logout} />
-                        </PhoneFrame>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route path="/secondary" element={<Navigate to="/earnings" replace />} />
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </>
-              ) : (
-                <>
-                  <Route path="/admin" element={<AdminApp />} />
-                  <Route path="/admin/*" element={<AdminApp />} />
-                </>
-              )}
-            </Routes>
+            <Suspense fallback={<RouteLoading />}>
+              <Routes location={location}>
+                <Route path="/" element={<LandingPage onGetStarted={() => navigate("/auth")} />} />
+                <Route path="/auth" element={authPage(authQueryMode === "register" ? "register" : "login")} />
+                <Route path="/login" element={authPage("login")} />
+                <Route path="/signup" element={authPage("register")} />
+                <Route path="/onboarding" element={<Navigate to="/signup" replace />} />
+                <Route path="/home" element={driverPage(<HomeDashboardScreen onLogout={logout} />)} />
+                <Route path="/drive" element={driverPage(<SecondaryTabsScreen initialTab="drive" onLogout={logout} />)} />
+                <Route path="/earnings" element={driverPage(<SecondaryTabsScreen initialTab="earnings" onLogout={logout} />)} />
+                <Route path="/inbox" element={driverPage(<SecondaryTabsScreen initialTab="inbox" onLogout={logout} />)} />
+                <Route path="/account" element={driverPage(<SecondaryTabsScreen initialTab="account" onLogout={logout} />)} />
+                <Route path="/secondary" element={<Navigate to="/earnings" replace />} />
+                <Route path="/map-transition" element={<Navigate to="/drive" replace />} />
+                <Route path="/admin/*" element={<AdminApp />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
           </motion.div>
         </AnimatePresence>
       </MotionConfig>
@@ -146,51 +73,10 @@ export default function App() {
   );
 }
 
-interface PhoneFrameProps {
-  viewMode: "phone" | "full";
-  setViewMode: (mode: "phone" | "full") => void;
-  showBottomNav?: boolean;
-  children: ReactNode;
-}
-
-function PhoneFrame({ viewMode, setViewMode, showBottomNav = false, children }: PhoneFrameProps) {
-  const isDesktop = typeof window !== "undefined" && window.innerWidth >= 768;
-
-  if (viewMode === "phone" && isDesktop) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-6">
-        <div className="relative h-[min(956px,calc(100dvh-48px))] w-[430px] max-w-full rounded-[44px] border border-white/80 bg-[#111315] p-[8px] shadow-frame">
-          <div className="phone-viewport relative h-full w-full overflow-hidden bg-app">
-            <button
-              onClick={() => setViewMode("full")}
-              className="absolute right-3 top-3 z-50 flex h-9 w-9 items-center justify-center rounded-full border border-border-subtle bg-white/90 text-brand-primary shadow-card backdrop-blur transition hover:bg-surface"
-              title="Full-bleed web mode"
-              aria-label="Switch to full-bleed web mode"
-            >
-              <Monitor size={16} />
-            </button>
-            {children}
-            {showBottomNav && <BottomNav />}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
+function RouteLoading() {
   return (
-    <div className="relative h-[100dvh] w-full overflow-hidden bg-app">
-      {viewMode === "full" && (
-        <button
-          onClick={() => setViewMode("phone")}
-          className="absolute right-4 top-4 z-50 flex h-10 w-10 items-center justify-center rounded-full border border-border-subtle bg-white/90 text-brand-primary shadow-card backdrop-blur transition hover:bg-surface"
-          title="Phone preview"
-          aria-label="Switch to phone preview"
-        >
-          <Monitor size={17} />
-        </button>
-      )}
-      {children}
-      {showBottomNav && <BottomNav />}
+    <div className="flex min-h-[100svh] items-center justify-center bg-[#F8F9FB]">
+      <div className="h-8 w-8 animate-pulse rounded-full bg-[#F5A623]/50" aria-label="Loading page" />
     </div>
   );
 }

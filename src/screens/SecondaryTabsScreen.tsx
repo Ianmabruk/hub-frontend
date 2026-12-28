@@ -25,13 +25,13 @@ export function SecondaryTabsScreen({
   const { title, subtitle } = TITLES[initialTab];
 
   return (
-    <main className="flex h-full min-h-0 flex-col bg-[#F8F9FB]">
-      <header className="px-5 pb-4 pt-16">
-        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A06C11]">The Hub · Driver</p>
+    <main className="flex h-[100svh] min-h-[600px] flex-col overflow-hidden bg-[#F8F9FB]">
+      <header className="px-5 pb-4 pt-5 md:px-8 md:pb-6 md:pt-8">
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A06C11]">Zest · Driver</p>
         <h1 className="mt-1 text-[23px] font-extrabold leading-tight tracking-[-0.04em] text-[#111315]">{title}</h1>
         <p className="mt-1 text-xs text-[#8E95A2]">{subtitle}</p>
       </header>
-      <div className="phone-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-24">
+      <div className="app-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-24 md:px-8 md:pb-8">
         {initialTab === "drive" && <DrivePage />}
         {initialTab === "earnings" && <EarningsPage />}
         {initialTab === "inbox" && <InboxPage />}
@@ -53,14 +53,14 @@ function DrivePage() {
   const online = status === "online";
 
   return (
-    <div className="space-y-4">
-      <section className="overflow-hidden rounded-[22px] border border-[#ECEEF2] bg-white p-2 shadow-[0_8px_24px_rgba(17,19,21,0.05)]">
-        <div className="h-[260px] overflow-hidden rounded-[16px]">
+    <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
+      <section className="overflow-hidden rounded-[22px] border border-[#ECEEF2] bg-white p-2 shadow-[0_8px_24px_rgba(17,19,21,0.05)] lg:col-span-8">
+        <div className="h-[260px] overflow-hidden rounded-[16px] md:h-[420px]">
           <CityMapCanvas className="h-full w-full" />
         </div>
       </section>
 
-      <section className="flex items-center justify-between gap-3 rounded-[20px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)]">
+      <section className="flex items-center justify-between gap-3 rounded-[20px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)] lg:col-span-4">
         <div>
           <p className="text-[10px] text-[#9299A3]">Availability</p>
           <div className="mt-1 flex items-center gap-2">
@@ -77,9 +77,9 @@ function DrivePage() {
           {availability.isPending ? "Updating…" : online ? "Go offline" : "Go online"}
         </button>
       </section>
-      {availability.error && <ErrorBanner message={availability.error.message} />}
+      {availability.error && <div className="lg:col-span-12"><ErrorBanner message={availability.error.message} /></div>}
 
-      <section>
+      <section className="lg:col-span-12">
         <SectionHeading title="Recent trips" subtitle="Your latest activity" />
         {trips.isLoading ? (
           <LoadingCard />
@@ -104,8 +104,8 @@ function EarningsPage() {
   const history = useQuery({ queryKey: ["driver", "earnings", "history"], queryFn: () => driverApi.earnings({ per_page: 20 }) });
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-[22px] bg-[#1E2024] p-5 text-white shadow-[0_8px_22px_rgba(17,19,21,0.12)]">
+    <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
+      <section className="rounded-[22px] bg-[#1E2024] p-5 text-white shadow-[0_8px_22px_rgba(17,19,21,0.12)] lg:col-span-4">
         <div className="flex items-center gap-2 text-white/65"><Wallet size={15} /><span className="text-[10px]">Lifetime net earnings</span></div>
         {summary.isLoading ? <div className="mt-3 h-8 w-36 animate-pulse rounded-lg bg-white/15" /> : summary.error ? (
           <p role="alert" className="mt-3 text-xs text-red-200">Couldn’t load your total. {summary.error.message}</p>
@@ -118,11 +118,13 @@ function EarningsPage() {
         </div>
       </section>
 
-      {chart.error ? <ErrorBanner message={chart.error.message} /> : chart.isLoading ? <LoadingCard height="h-[300px]" /> : (
-        <EarningsBarChart data={chart.data?.data || []} range={range} onRangeChange={setRange} />
-      )}
+      <div className="lg:col-span-8">
+        {chart.error ? <ErrorBanner message={chart.error.message} /> : chart.isLoading ? <LoadingCard height="h-[300px]" /> : (
+          <EarningsBarChart data={chart.data?.data || []} range={range} onRangeChange={setRange} />
+        )}
+      </div>
 
-      <section>
+      <section className="lg:col-span-12">
         <SectionHeading title="Recent earnings" subtitle="Payout activity" />
         {history.isLoading ? <LoadingCard /> : history.error ? <ErrorBanner message={history.error.message} /> : history.data?.items.length ? (
           <div className="overflow-hidden rounded-[20px] border border-[#ECEEF2] bg-white shadow-[0_5px_18px_rgba(17,19,21,0.04)]">
@@ -155,7 +157,7 @@ function InboxPage() {
   });
 
   return (
-    <section>
+    <section className="mx-auto max-w-[960px]">
       {notifications.error && <ErrorBanner message={notifications.error.message} />}
       {notifications.isLoading ? <LoadingCard /> : notifications.data?.items.length ? (
         <div className="space-y-2.5">
@@ -207,7 +209,7 @@ function AccountPage({ onLogout }: { onLogout: () => void }) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto max-w-[760px] space-y-4">
       {profile.isLoading ? <LoadingCard /> : profile.error ? <ErrorBanner message={profile.error.message} /> : (
         <>
           <form onSubmit={submit} className="rounded-[22px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)]">

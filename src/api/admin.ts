@@ -1,6 +1,7 @@
 import { apiJson, apiJsonPaginated } from "@/api/client";
+import { API_BASE_URL } from "@/api/base";
 
-const BASE = "/api/v1/admin";
+const BASE = `${API_BASE_URL}/v1/admin`;
 
 export const adminApi = {
   overview: () => apiJson<any>(`${BASE}/overview`),

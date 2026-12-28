@@ -1,11 +1,10 @@
 import { useState, type FormEventHandler, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Eye, EyeOff, LockKeyhole, Mail, Phone, UserRound } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { AppleGlyph, FacebookGlyph, GoogleGlyph, HubPinMark } from "@/components/BrandIcons";
+import { ZestPinMark } from "@/components/BrandIcons";
 import { CityMapCanvas } from "@/components/CityMapCanvas";
 import { authApi } from "@/api/auth";
 import { useAuth } from "@/hooks/useAuth";
@@ -23,10 +22,15 @@ type LoginValues = z.infer<typeof loginSchema>;
 type RegisterValues = z.infer<typeof registerSchema>;
 type AuthMode = "login" | "register" | "forgot";
 
-export function AuthSheetScreen({ onLogin }: { onLogin: () => void }) {
-  const [searchParams] = useSearchParams();
+export function AuthPage({
+  initialMode = "login",
+  onLogin,
+}: {
+  initialMode?: "login" | "register";
+  onLogin: (role?: string) => void;
+}) {
   const { login, register: createAccount, hydrated } = useAuth();
-  const [mode, setMode] = useState<AuthMode>(() => searchParams.get("mode") === "register" ? "register" : "login");
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -46,8 +50,8 @@ export function AuthSheetScreen({ onLogin }: { onLogin: () => void }) {
     setError(null);
     setNotice(null);
     try {
-      await login(values.email, values.password);
-      onLogin();
+      const result = await login(values.email, values.password);
+      onLogin(result.user?.role);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to sign in. Please try again.");
     } finally {
@@ -60,8 +64,8 @@ export function AuthSheetScreen({ onLogin }: { onLogin: () => void }) {
     setError(null);
     setNotice(null);
     try {
-      await createAccount(values);
-      onLogin();
+      const result = await createAccount(values);
+      onLogin(result.user?.role);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to create your account. Please try again.");
     } finally {
@@ -76,7 +80,6 @@ export function AuthSheetScreen({ onLogin }: { onLogin: () => void }) {
     try {
       await authApi.forgotPassword({ email });
       setNotice("If an account exists for this email, reset instructions will be sent.");
-      setMode("login");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to request a password reset.");
     } finally {
@@ -87,22 +90,38 @@ export function AuthSheetScreen({ onLogin }: { onLogin: () => void }) {
   if (!hydrated) return null;
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-[#F8F9FB]">
-      <div className="absolute inset-x-0 top-0 h-[38%]">
-        <CityMapCanvas className="h-full w-full" compact />
-      </div>
-      <motion.main
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="phone-scroll relative z-10 mt-[25dvh] flex min-h-0 flex-1 flex-col overflow-y-auto rounded-t-[30px] border-t border-white bg-white px-6 pb-7 pt-6 shadow-[0_-8px_32px_rgba(17,19,21,0.07)]"
-      >
-        <div className="mx-auto w-full max-w-[360px]">
-          <header className="mb-6 flex items-center justify-between gap-3">
+    <main className="grid min-h-[100svh] bg-[#F8F9FB] lg:grid-cols-[minmax(0,1.1fr)_minmax(480px,0.9fr)]">
+      <section className="relative hidden min-h-[100svh] overflow-hidden bg-[#F4A62A] p-10 lg:flex lg:flex-col lg:justify-between xl:p-14">
+        <div className="relative z-10 flex items-center gap-3">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/40">
+            <ZestPinMark className="h-9 w-8" />
+          </span>
+          <span className="text-xl font-black tracking-tight">zest <span className="ml-1 text-[10px] tracking-[0.3em]">DRIVER</span></span>
+        </div>
+        <div className="relative z-10 max-w-2xl pb-12">
+          <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#111315]/65">Your city. Your drive.</p>
+          <h1 className="mt-4 max-w-xl text-5xl font-black leading-[1.02] tracking-[-0.06em] xl:text-6xl">Get out there. We’ll take it from here.</h1>
+          <p className="mt-5 max-w-md text-base leading-7 text-[#111315]/70">Sign in to manage trips, track your earnings, and stay connected on the road.</p>
+          <div className="mt-9 h-[250px] overflow-hidden rounded-[26px] border border-white/50 bg-white/30 shadow-[0_20px_50px_rgba(17,19,21,0.1)] xl:h-[310px]">
+            <CityMapCanvas className="h-full w-full" compact />
+          </div>
+        </div>
+        <p className="relative z-10 text-[10px] font-medium tracking-wide text-[#111315]/55">Drive with Zest Driver</p>
+        <div aria-hidden="true" className="absolute -bottom-28 -right-20 h-[480px] w-[480px] rounded-full border border-[#111315]/10" />
+      </section>
+
+      <section className="flex min-h-[100svh] flex-col justify-center px-5 py-8 sm:px-10 lg:px-12 xl:px-16">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mx-auto w-full max-w-[460px]"
+        >
+          <header className="mb-8 flex items-center justify-between gap-3 lg:mb-10">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F5A623]/15">
-                <HubPinMark className="h-7 w-6" />
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F5A623]/15 lg:hidden">
+                <ZestPinMark className="h-7 w-6" />
               </span>
-              <span className="text-[11px] font-extrabold tracking-[0.18em] text-[#111315]">THE HUB</span>
+              <span className="text-[11px] font-extrabold tracking-[0.18em] text-[#111315] lg:hidden">ZEST DRIVER</span>
             </div>
             <div className="flex rounded-full bg-[#F3F4F6] p-1">
               <ModeButton active={mode === "login"} onClick={() => { setMode("login"); setError(null); }}>
@@ -114,15 +133,15 @@ export function AuthSheetScreen({ onLogin }: { onLogin: () => void }) {
             </div>
           </header>
 
-          <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.035em] text-[#111315]">
-            {mode === "forgot" ? "Reset your password" : mode === "login" ? "Ready to drive?" : "Join The Hub"}
+          <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.04em] text-[#111315] sm:text-[34px]">
+            {mode === "forgot" ? "Reset your password" : mode === "login" ? "Welcome back" : "Create your driver account"}
           </h1>
-          <p className="mt-1.5 text-sm text-[#737B86]">
+          <p className="mt-2 text-sm leading-6 text-[#737B86]">
             {mode === "forgot"
-              ? "We’ll send password reset instructions to your email."
+              ? "Enter the email on your account to request a password reset."
               : mode === "login"
                 ? "Log in to get back on the road."
-                : "Create your driver account to get started."}
+                : "A few details and you’ll be ready to get started."}
           </p>
 
           <AnimatePresence mode="wait" initial={false}>
@@ -163,24 +182,19 @@ export function AuthSheetScreen({ onLogin }: { onLogin: () => void }) {
           {error && <p role="alert" className="mt-4 rounded-xl border border-red-100 bg-red-50 px-3 py-2.5 text-xs font-medium text-red-700">{error}</p>}
           {notice && <p role="status" className="mt-4 rounded-xl border border-green-100 bg-green-50 px-3 py-2.5 text-xs font-medium text-green-700">{notice}</p>}
 
-          {mode !== "forgot" && (
-            <>
-              <div className="my-5 flex items-center gap-3">
-                <span className="h-px flex-1 bg-[#ECEEF2]" />
-                <span className="text-[10px] font-medium text-[#9299A3]">or continue with</span>
-                <span className="h-px flex-1 bg-[#ECEEF2]" />
-              </div>
-              <div className="flex justify-center gap-3">
-                <SocialButton label="Google" icon={<GoogleGlyph />} />
-                <SocialButton label="Facebook" icon={<FacebookGlyph />} />
-                <SocialButton label="Apple" icon={<AppleGlyph />} />
-              </div>
-              <p className="mt-3 text-center text-[10px] text-[#9299A3]">Social sign-in isn’t configured yet.</p>
-            </>
-          )}
-        </div>
-      </motion.main>
-    </div>
+          <p className="mt-7 text-center text-xs text-[#737B86]">
+            {mode === "register" ? "Already have an account?" : "New to driving with Zest?"}{" "}
+            <button
+              type="button"
+              onClick={() => { setMode(mode === "register" ? "login" : "register"); setError(null); }}
+              className="font-bold text-[#A06C11] hover:underline"
+            >
+              {mode === "register" ? "Log in" : "Sign up"}
+            </button>
+          </p>
+        </motion.div>
+      </section>
+    </main>
   );
 }
 
@@ -347,18 +361,4 @@ function Field({ label, icon, children }: { label: string; icon: ReactNode; chil
 
 function FieldError({ message }: { message?: string }) {
   return message ? <p className="-mt-2 text-[10px] font-medium text-red-600">{message}</p> : null;
-}
-
-function SocialButton({ label, icon }: { label: string; icon: ReactNode }) {
-  return (
-    <button
-      type="button"
-      disabled
-      title={`${label} sign-in is not configured`}
-      aria-label={`${label} sign-in is not configured`}
-      className="flex h-12 w-12 cursor-not-allowed items-center justify-center rounded-[15px] border border-[#ECEEF2] bg-white opacity-70"
-    >
-      <span className="h-5 w-5">{icon}</span>
-    </button>
-  );
 }
