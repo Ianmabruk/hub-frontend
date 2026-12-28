@@ -10,6 +10,13 @@ const AuthPage = lazy(() => import("@/screens/AuthPage").then((module) => ({ def
 const HomeDashboardScreen = lazy(() => import("@/screens/HomeDashboardScreen").then((module) => ({ default: module.HomeDashboardScreen })));
 const SecondaryTabsScreen = lazy(() => import("@/screens/SecondaryTabsScreen").then((module) => ({ default: module.SecondaryTabsScreen })));
 const AdminApp = lazy(() => import("@/admin/AdminApp").then((module) => ({ default: module.AdminApp })));
+const CustomerLayout = lazy(() => import("@/customer/CustomerLayout").then((module) => ({ default: module.CustomerLayout })));
+const CustomerHomePage = lazy(() => import("@/customer/CustomerPages").then((module) => ({ default: module.CustomerHomePage })));
+const ParcelBookingPage = lazy(() => import("@/customer/CustomerPages").then((module) => ({ default: module.ParcelBookingPage })));
+const CustomerOrdersPage = lazy(() => import("@/customer/CustomerPages").then((module) => ({ default: module.CustomerOrdersPage })));
+const CustomerTrackingPage = lazy(() => import("@/customer/CustomerPages").then((module) => ({ default: module.CustomerTrackingPage })));
+const CustomerOrderDetailPage = lazy(() => import("@/customer/CustomerPages").then((module) => ({ default: module.CustomerOrderDetailPage })));
+const CustomerProfilePage = lazy(() => import("@/customer/CustomerPages").then((module) => ({ default: module.CustomerProfilePage })));
 
 export default function App() {
   const { hydrated, logout } = useAuth();
@@ -25,14 +32,14 @@ export default function App() {
   }
 
   const openDashboard = (role?: string) => {
-    navigate(role && role.includes("admin") ? "/admin/overview" : "/home", { replace: true });
+    navigate(role === "customer" ? "/customer/home" : role && role.includes("admin") ? "/admin/overview" : "/home", { replace: true });
   };
-  const authPage = (initialMode: "login" | "register") => (
-    <AuthPage initialMode={initialMode} onLogin={openDashboard} />
+  const authPage = (initialMode: "login" | "register", accountType: "driver" | "customer" = "driver") => (
+    <AuthPage initialMode={initialMode} accountType={accountType} onLogin={openDashboard} />
   );
   const authQueryMode = new URLSearchParams(location.search).get("mode");
   const driverPage = (page: ReactNode) => (
-    <ProtectedRoute>
+    <ProtectedRoute requiredRole="driver">
       <DriverLayout onLogout={logout}>{page}</DriverLayout>
     </ProtectedRoute>
   );
@@ -54,7 +61,25 @@ export default function App() {
                 <Route path="/auth" element={authPage(authQueryMode === "register" ? "register" : "login")} />
                 <Route path="/login" element={authPage("login")} />
                 <Route path="/signup" element={authPage("register")} />
+                <Route path="/customer/auth" element={authPage("login", "customer")} />
+                <Route path="/customer/signup" element={authPage("register", "customer")} />
                 <Route path="/onboarding" element={<Navigate to="/signup" replace />} />
+                <Route
+                  path="/customer"
+                  element={
+                    <ProtectedRoute requiredRole="customer">
+                      <CustomerLayout />
+                    </ProtectedRoute>
+                  }
+                >
+                  <Route index element={<Navigate to="home" replace />} />
+                  <Route path="home" element={<CustomerHomePage />} />
+                  <Route path="send" element={<ParcelBookingPage />} />
+                  <Route path="orders" element={<CustomerOrdersPage />} />
+                  <Route path="orders/:orderId" element={<CustomerOrderDetailPage />} />
+                  <Route path="track/:reference?" element={<CustomerTrackingPage />} />
+                  <Route path="profile" element={<CustomerProfilePage />} />
+                </Route>
                 <Route path="/home" element={driverPage(<HomeDashboardScreen onLogout={logout} />)} />
                 <Route path="/drive" element={driverPage(<SecondaryTabsScreen initialTab="drive" onLogout={logout} />)} />
                 <Route path="/earnings" element={driverPage(<SecondaryTabsScreen initialTab="earnings" onLogout={logout} />)} />

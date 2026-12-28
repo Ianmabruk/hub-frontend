@@ -4,7 +4,7 @@ import { API_BASE_URL } from "@/api/base";
 const BASE = `${API_BASE_URL}/v1/auth`;
 
 export const authApi = {
-  register: (body: { email: string; password: string; full_name: string; phone_number?: string }) =>
+  register: (body: { email: string; password: string; full_name: string; phone_number?: string; role?: "driver" | "customer" }) =>
     apiJson(`${BASE}/register`, {
       method: "POST",
       body: JSON.stringify(body),

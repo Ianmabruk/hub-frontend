@@ -29,7 +29,7 @@ export function useAuth() {
     return result;
   };
 
-  const register = async (body: { email: string; password: string; full_name: string; phone_number?: string }) => {
+  const register = async (body: { email: string; password: string; full_name: string; phone_number?: string; role?: "driver" | "customer" }) => {
     const result: any = await authApi.register(body);
     localStorage.setItem("zd_access_token", result.access_token);
     localStorage.setItem("zd_refresh_token", result.refresh_token);

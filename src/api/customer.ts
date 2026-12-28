@@ -1,0 +1,67 @@
+import { API_BASE_URL } from "@/api/base";
+import { apiJson, apiJsonPaginated } from "@/api/client";
+import type { Trip } from "@/types";
+
+const BASE = `${API_BASE_URL}/v1/customer`;
+
+export interface DeliveryLocation {
+  address: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface DeliveryQuote {
+  distance_meters: number;
+  distance_miles: string;
+  rate_per_mile_ksh: string;
+  delivery_fee_ksh: number;
+  duration_seconds: number;
+  route_polyline: string;
+  quote_token: string;
+}
+
+export interface ParcelOrderInput {
+  pickup_address: string;
+  pickup_latitude: number;
+  pickup_longitude: number;
+  destination_address: string;
+  destination_latitude: number;
+  destination_longitude: number;
+  quote_token: string;
+  idempotency_key: string;
+  parcel_category: string;
+  parcel_weight_kg: number;
+  parcel_description?: string;
+  is_fragile: boolean;
+  sender_name: string;
+  sender_phone: string;
+  recipient_name: string;
+  recipient_phone: string;
+  pickup_instructions?: string;
+  delivery_instructions: string;
+}
+
+export const customerApi = {
+  quote: (route: Pick<ParcelOrderInput,
+    "pickup_address" | "pickup_latitude" | "pickup_longitude" |
+    "destination_address" | "destination_latitude" | "destination_longitude"
+  >) => apiJson<DeliveryQuote>(`${BASE}/route-quotes`, {
+    method: "POST",
+    body: JSON.stringify(route),
+  }),
+  createOrder: (order: ParcelOrderInput) => apiJson<{ order: Trip }>(`${BASE}/orders`, {
+    method: "POST",
+    body: JSON.stringify(order),
+  }),
+  orders: (page = 1) => apiJsonPaginated<Trip>(`${BASE}/orders?page=${page}&per_page=20`),
+  order: (id: number) => apiJson<{ order: Trip; driver: {
+    full_name: string;
+    profile_image: string | null;
+    rating: number | null;
+  } | null }>(`${BASE}/orders/${id}`),
+  track: (reference: string) => apiJson<{ order: Trip; driver: {
+    full_name: string;
+    profile_image: string | null;
+    rating: number | null;
+  } | null }>(`${BASE}/track/${encodeURIComponent(reference)}`),
+};

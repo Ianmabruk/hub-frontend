@@ -28,6 +28,17 @@ export const driverApi = {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
     return apiJsonPaginated<Trip>(`${BASE}/trips?${qs}`);
   },
+  availableTrips: (params?: { page?: number; per_page?: number }) => {
+    const qs = new URLSearchParams(params as Record<string, string>).toString();
+    return apiJsonPaginated<Trip>(`${BASE}/trips/available?${qs}`);
+  },
+  acceptTrip: (tripId: number) =>
+    apiJson<{ trip: Trip }>(`${BASE}/trips/${tripId}/accept`, { method: "POST" }),
+  updateTripStatus: (tripId: number, trip_status: Trip["trip_status"]) =>
+    apiJson<{ trip: Trip }>(`${BASE}/trips/${tripId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ trip_status }),
+    }),
   tripHistory: (params?: { page?: number; per_page?: number }) => {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
     return apiJsonPaginated<Trip>(`${BASE}/trips/history?${qs}`);

@@ -1,6 +1,6 @@
 import { useState, type FormEventHandler, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Eye, EyeOff, LockKeyhole, Mail, Phone, UserRound } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole, Mail, Package, Phone, UserRound } from "lucide-react";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -24,9 +24,11 @@ type AuthMode = "login" | "register" | "forgot";
 
 export function AuthPage({
   initialMode = "login",
+  accountType = "driver",
   onLogin,
 }: {
   initialMode?: "login" | "register";
+  accountType?: "driver" | "customer";
   onLogin: (role?: string) => void;
 }) {
   const { login, register: createAccount, hydrated } = useAuth();
@@ -64,7 +66,7 @@ export function AuthPage({
     setError(null);
     setNotice(null);
     try {
-      const result = await createAccount(values);
+      const result = await createAccount({ ...values, role: accountType });
       onLogin(result.user?.role);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to create your account. Please try again.");
@@ -96,17 +98,27 @@ export function AuthPage({
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/40">
             <ZestPinMark className="h-9 w-8" />
           </span>
-          <span className="text-xl font-black tracking-tight">zest <span className="ml-1 text-[10px] tracking-[0.3em]">DRIVER</span></span>
+          <span className="text-xl font-black tracking-tight">zest <span className="ml-1 text-[10px] tracking-[0.3em]">{accountType === "customer" ? "DELIVERY" : "DRIVER"}</span></span>
         </div>
         <div className="relative z-10 max-w-2xl pb-12">
-          <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#111315]/65">Your city. Your drive.</p>
-          <h1 className="mt-4 max-w-xl text-5xl font-black leading-[1.02] tracking-[-0.06em] xl:text-6xl">Get out there. We’ll take it from here.</h1>
-          <p className="mt-5 max-w-md text-base leading-7 text-[#111315]/70">Sign in to manage trips, track your earnings, and stay connected on the road.</p>
-          <div className="mt-9 h-[250px] overflow-hidden rounded-[26px] border border-white/50 bg-white/30 shadow-[0_20px_50px_rgba(17,19,21,0.1)] xl:h-[310px]">
-            <CityMapCanvas className="h-full w-full" compact />
-          </div>
+          <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#111315]/65">{accountType === "customer" ? "Your city. Your delivery." : "Your city. Your drive."}</p>
+          <h1 className="mt-4 max-w-xl text-5xl font-black leading-[1.02] tracking-[-0.06em] xl:text-6xl">{accountType === "customer" ? "Send it across town. We’ll take it from here." : "Get out there. We’ll take it from here."}</h1>
+          <p className="mt-5 max-w-md text-base leading-7 text-[#111315]/70">{accountType === "customer" ? "Book a parcel delivery, see its route and price, and keep up with every status update." : "Sign in to manage trips, track your earnings, and stay connected on the road."}</p>
+          {accountType === "customer" ? (
+            <div className="mt-9 flex h-[250px] items-center gap-5 rounded-[26px] border border-white/50 bg-white/30 p-6 shadow-[0_20px_50px_rgba(17,19,21,0.1)] xl:h-[310px]">
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[20px] bg-[#F5A623] text-[#111315] shadow-[0_8px_20px_rgba(17,19,21,0.12)]"><Package size={28} /></span>
+              <div>
+                <p className="text-sm font-extrabold text-[#111315]">Pickup to doorstep</p>
+                <p className="mt-2 max-w-xs text-xs leading-5 text-[#111315]/65">Choose your locations, review the real driving route, and confirm the delivery fee before placing an order.</p>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-9 h-[250px] overflow-hidden rounded-[26px] border border-white/50 bg-white/30 shadow-[0_20px_50px_rgba(17,19,21,0.1)] xl:h-[310px]">
+              <CityMapCanvas className="h-full w-full" compact />
+            </div>
+          )}
         </div>
-        <p className="relative z-10 text-[10px] font-medium tracking-wide text-[#111315]/55">Drive with Zest Driver</p>
+        <p className="relative z-10 text-[10px] font-medium tracking-wide text-[#111315]/55">{accountType === "customer" ? "Parcel delivery by Zest" : "Drive with Zest Driver"}</p>
         <div aria-hidden="true" className="absolute -bottom-28 -right-20 h-[480px] w-[480px] rounded-full border border-[#111315]/10" />
       </section>
 
@@ -121,7 +133,7 @@ export function AuthPage({
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F5A623]/15 lg:hidden">
                 <ZestPinMark className="h-7 w-6" />
               </span>
-              <span className="text-[11px] font-extrabold tracking-[0.18em] text-[#111315] lg:hidden">ZEST DRIVER</span>
+              <span className="text-[11px] font-extrabold tracking-[0.18em] text-[#111315] lg:hidden">{accountType === "customer" ? "ZEST DELIVERY" : "ZEST DRIVER"}</span>
             </div>
             <div className="flex rounded-full bg-[#F3F4F6] p-1">
               <ModeButton active={mode === "login"} onClick={() => { setMode("login"); setError(null); }}>
@@ -134,14 +146,14 @@ export function AuthPage({
           </header>
 
           <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.04em] text-[#111315] sm:text-[34px]">
-            {mode === "forgot" ? "Reset your password" : mode === "login" ? "Welcome back" : "Create your driver account"}
+            {mode === "forgot" ? "Reset your password" : mode === "login" ? "Welcome back" : accountType === "customer" ? "Create your customer account" : "Create your driver account"}
           </h1>
           <p className="mt-2 text-sm leading-6 text-[#737B86]">
             {mode === "forgot"
               ? "Enter the email on your account to request a password reset."
               : mode === "login"
-                ? "Log in to get back on the road."
-                : "A few details and you’ll be ready to get started."}
+                ? accountType === "customer" ? "Log in to book a delivery or check your parcel’s progress." : "Log in to get back on the road."
+                : accountType === "customer" ? "Create an account to book and track your deliveries." : "A few details and you’ll be ready to get started."}
           </p>
 
           <AnimatePresence mode="wait" initial={false}>
@@ -165,6 +177,7 @@ export function AuthPage({
                   showPassword={showPassword}
                   setShowPassword={setShowPassword}
                   submitting={submitting}
+                  customer={accountType === "customer"}
                 />
               </motion.div>
             )}
@@ -183,7 +196,7 @@ export function AuthPage({
           {notice && <p role="status" className="mt-4 rounded-xl border border-green-100 bg-green-50 px-3 py-2.5 text-xs font-medium text-green-700">{notice}</p>}
 
           <p className="mt-7 text-center text-xs text-[#737B86]">
-            {mode === "register" ? "Already have an account?" : "New to driving with Zest?"}{" "}
+            {mode === "register" ? "Already have an account?" : accountType === "customer" ? "New to Zest delivery?" : "New to driving with Zest?"}{" "}
             <button
               type="button"
               onClick={() => { setMode(mode === "register" ? "login" : "register"); setError(null); }}
@@ -270,12 +283,14 @@ function RegisterPanel({
   showPassword,
   setShowPassword,
   submitting,
+  customer,
 }: {
   form: UseFormReturn<RegisterValues>;
   onSubmit: FormEventHandler<HTMLFormElement>;
   showPassword: boolean;
   setShowPassword: (show: boolean) => void;
   submitting: boolean;
+  customer: boolean;
 }) {
   return (
     <form onSubmit={onSubmit} className="mt-5 space-y-3">
@@ -288,7 +303,7 @@ function RegisterPanel({
       </Field>
       {form.formState.errors.email && <FieldError message={form.formState.errors.email.message} />}
       <Field label="Phone number" icon={<Phone size={16} />}>
-        <input {...form.register("phone_number")} autoComplete="tel" type="tel" className="auth-input" placeholder="+1 555 000 0000" />
+        <input {...form.register("phone_number")} autoComplete="tel" type="tel" className="auth-input" placeholder={customer ? "+254 7XX XXX XXX" : "+1 555 000 0000"} />
       </Field>
       <Field label="Password" icon={<LockKeyhole size={16} />}>
         <input
@@ -309,7 +324,7 @@ function RegisterPanel({
       </Field>
       {form.formState.errors.password && <FieldError message={form.formState.errors.password.message} />}
       <button type="submit" disabled={submitting} className="brand-btn mt-1 w-full">
-        {submitting ? "Creating account…" : "Sign Up to Drive"}
+        {submitting ? "Creating account…" : customer ? "Create account" : "Sign Up to Drive"}
       </button>
     </form>
   );

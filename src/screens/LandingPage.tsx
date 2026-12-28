@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
+import { Link } from "react-router-dom";
 import { TaxiSprite, ZestPinMark } from "@/components/BrandIcons";
 
 export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
@@ -52,6 +53,10 @@ export function LandingPage({ onGetStarted }: { onGetStarted: () => void }) {
           Your city. Your drive. Your earnings.
         </motion.p>
       </section>
+
+      <Link to="/customer/auth" className="absolute right-5 top-5 z-20 rounded-full border border-[#111315]/10 bg-white/40 px-4 py-2.5 text-[10px] font-bold text-[#111315] transition hover:bg-white/65 sm:right-8 sm:top-8">
+        Send a parcel
+      </Link>
 
       {!reduceMotion && (
         <motion.div

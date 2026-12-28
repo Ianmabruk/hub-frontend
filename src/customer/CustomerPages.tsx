@@ -1,0 +1,935 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  ArrowLeft, ArrowRight, Box, Check, ChevronRight, FileText, LocateFixed,
+  MapPin, MapPinned, Package, Phone, ShieldCheck, Truck, UserRound, Weight, AlertCircle,
+} from "lucide-react";
+import { mapsApi } from "@/api/settings";
+import { customerApi, type DeliveryQuote, type ParcelOrderInput } from "@/api/customer";
+import { loadGoogleMaps } from "@/lib/googleMaps";
+import { useAuth } from "@/hooks/useAuth";
+import type { Trip } from "@/types";
+
+type Point = { address: string; latitude: number | null; longitude: number | null };
+type PinTarget = "pickup" | "destination" | null;
+
+const EMPTY_POINT: Point = { address: "", latitude: null, longitude: null };
+const PARCEL_CATEGORIES = [
+  { value: "documents", label: "Documents", detail: "Letters and envelopes", icon: FileText },
+  { value: "small_package", label: "Small package", detail: "Compact everyday items", icon: Package },
+  { value: "medium_package", label: "Medium package", detail: "Shoebox-size parcels", icon: Box },
+  { value: "large_package", label: "Large package", detail: "Larger boxes", icon: Package },
+  { value: "electronics", label: "Electronics", detail: "Devices and accessories", icon: ShieldCheck },
+  { value: "fragile", label: "Fragile", detail: "Handle with extra care", icon: AlertCircle },
+  { value: "clothing", label: "Clothing", detail: "Clothes and personal items", icon: UserRound },
+  { value: "food", label: "Food", detail: "Food and perishables", icon: Truck },
+  { value: "other", label: "Other", detail: "Describe your parcel", icon: Package },
+] as const;
+const PHONE_PATTERN = /^(?:\+254|0)(?:7|1)\d{8}$/;
+const TRACKING_STEPS = [
+  ["accepted", "Driver assigned"],
+  ["arrived", "Driver at pickup"],
+  ["picked_up", "Parcel collected"],
+  ["in_progress", "On the way"],
+  ["completed", "Delivered"],
+] as const;
+
+export function CustomerHomePage() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const deliveries = useQuery({ queryKey: ["customer", "orders", 1], queryFn: () => customerApi.orders() });
+  const firstName = user?.full_name?.trim().split(/\s+/)[0] || "there";
+
+  return (
+    <PageShell eyebrow="Zest · Delivery" title={`Good to see you, ${firstName}`} subtitle="Send something across town, with the route and price confirmed up front.">
+      <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
+        <section className="relative overflow-hidden rounded-[24px] bg-[#1E2024] p-5 text-white shadow-[0_8px_24px_rgba(17,19,21,0.12)] sm:p-7 lg:col-span-7">
+          <div className="relative z-10 max-w-lg">
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-[10px] font-semibold text-white/80">
+              <MapPin size={13} className="text-[#F5A623]" /> Nairobi deliveries
+            </span>
+            <h2 className="mt-5 text-3xl font-extrabold leading-tight tracking-[-0.05em] sm:text-4xl">Send a parcel.<br />We’ll take it from here.</h2>
+            <p className="mt-3 max-w-sm text-sm leading-6 text-white/65">Choose your pickup and destination. Your price is calculated from the actual driving route.</p>
+            <button type="button" onClick={() => navigate("/customer/send")} className="brand-btn mt-6 min-h-12">
+              <Package size={17} /> Send a Parcel <ArrowRight size={16} />
+            </button>
+            <p className="mt-3 text-[10px] text-white/45">KSh 100 per driving mile · No weight surcharge</p>
+          </div>
+          <div aria-hidden="true" className="absolute -bottom-28 -right-20 h-80 w-80 rounded-full border border-white/10 bg-white/[0.03]">
+            <div className="absolute inset-8 rounded-full border border-white/10" />
+            <div className="absolute inset-16 rounded-full border border-white/10" />
+          </div>
+        </section>
+
+        <section className="rounded-[22px] border border-[#ECEEF2] bg-white p-4 shadow-[0_8px_24px_rgba(17,19,21,0.05)] lg:col-span-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-extrabold text-[#111315]">Recent deliveries</h2>
+              <p className="mt-1 text-[10px] text-[#8E95A2]">Your latest parcel activity</p>
+            </div>
+            <Link to="/customer/orders" className="text-[10px] font-bold text-[#A06C11]">View all</Link>
+          </div>
+          {deliveries.isLoading ? <LoadingCard /> : deliveries.error ? (
+            <ErrorNotice message={deliveries.error.message} />
+          ) : deliveries.data?.items.length ? (
+            <div className="mt-4 space-y-2.5">
+              {deliveries.data.items.slice(0, 3).map((order) => <OrderCard key={order.id} order={order} />)}
+            </div>
+          ) : (
+            <div className="mt-4 rounded-[18px] bg-[#F8F9FB] px-4 py-6 text-center">
+              <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[#FFF3D9] text-[#A06C11]"><Box size={18} /></span>
+              <p className="mt-3 text-xs font-bold text-[#414852]">No deliveries yet</p>
+              <p className="mt-1 text-[10px] text-[#9299A3]">Your orders will show here when you book one.</p>
+            </div>
+          )}
+        </section>
+
+        <section className="grid gap-3 sm:grid-cols-3 lg:col-span-12">
+          <InfoCard icon={<MapPinned size={17} />} title="Real driving routes" detail="Google Maps routes, not straight-line estimates." />
+          <InfoCard icon={<Weight size={17} />} title="Clear pricing" detail="KSh 100 per mile, calculated before you confirm." />
+          <InfoCard icon={<Truck size={17} />} title="Track your parcel" detail="Follow status updates from booking to delivery." />
+        </section>
+      </div>
+    </PageShell>
+  );
+}
+
+export function ParcelBookingPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const [step, setStep] = useState(0);
+  const [pickup, setPickup] = useState<Point>(EMPTY_POINT);
+  const [destination, setDestination] = useState<Point>(EMPTY_POINT);
+  const [activePin, setActivePin] = useState<PinTarget>(null);
+  const [quote, setQuote] = useState<DeliveryQuote | null>(null);
+  const [category, setCategory] = useState<string>("");
+  const [weight, setWeight] = useState("");
+  const [description, setDescription] = useState("");
+  const [fragile, setFragile] = useState(false);
+  const [senderName, setSenderName] = useState(user?.full_name || "");
+  const [senderPhone, setSenderPhone] = useState(user?.phone_number || "");
+  const [recipientName, setRecipientName] = useState("");
+  const [recipientPhone, setRecipientPhone] = useState("");
+  const [pickupInstructions, setPickupInstructions] = useState("");
+  const [deliveryInstructions, setDeliveryInstructions] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [geoError, setGeoError] = useState<string | null>(null);
+  const idempotencyKey = useRef<string | null>(null);
+
+  const mapsConfig = useQuery({ queryKey: ["maps", "config"], queryFn: mapsApi.config, staleTime: 5 * 60 * 1000 });
+  const apiKey = mapsConfig.data?.google_maps_browser_api_key || "";
+  const quoteMutation = useMutation({
+    mutationFn: () => {
+      if (!pickup.address || pickup.latitude == null || pickup.longitude == null ||
+          !destination.address || destination.latitude == null || destination.longitude == null) {
+        throw new Error("Choose both locations from the suggestions or place a pin on the map.");
+      }
+      return customerApi.quote({
+        pickup_address: pickup.address,
+        pickup_latitude: pickup.latitude,
+        pickup_longitude: pickup.longitude,
+        destination_address: destination.address,
+        destination_latitude: destination.latitude,
+        destination_longitude: destination.longitude,
+      });
+    },
+    onSuccess: (newQuote) => {
+      setQuote(newQuote);
+      setFormError(null);
+      setStep(1);
+    },
+    onError: (error) => setFormError(error.message),
+  });
+  const orderMutation = useMutation({
+    mutationFn: (body: ParcelOrderInput) => customerApi.createOrder(body),
+    onSuccess: async ({ order }) => {
+      await queryClient.invalidateQueries({ queryKey: ["customer", "orders"] });
+      navigate(`/customer/orders/${order.id}`);
+    },
+    onError: (error) => {
+      setFormError(error.message);
+      if ("status" in error && error.status === 409) {
+        setQuote(null);
+        setStep(0);
+      }
+    },
+  });
+
+  const setLocation = useCallback((target: "pickup" | "destination", point: Point) => {
+    if (target === "pickup") setPickup(point);
+    else setDestination(point);
+    setQuote(null);
+    setFormError(null);
+  }, []);
+  const setPickupLocation = useCallback((point: Point) => setLocation("pickup", point), [setLocation]);
+  const setDestinationLocation = useCallback((point: Point) => setLocation("destination", point), [setLocation]);
+  const useCurrentLocation = (target: "pickup" | "destination") => {
+    setGeoError(null);
+    if (!navigator.geolocation) {
+      setGeoError("Location access is not available in this browser.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => setLocation(target, {
+        address: "Current location",
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+      }),
+      () => setGeoError("We couldn’t access your location. Allow location access or select a place on the map."),
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+    );
+  };
+  const pickFromMap = useCallback((target: PinTarget, point: Point) => {
+    if (target) {
+      setLocation(target, point);
+      setActivePin(null);
+    }
+  }, [setLocation]);
+  const quoteIsReady = !!apiKey && !mapsConfig.isError;
+
+  const validateParcel = () => {
+    if (!category) return "Choose a parcel category.";
+    if (!Number.isFinite(Number(weight)) || Number(weight) <= 0) return "Enter a parcel weight greater than zero.";
+    return null;
+  };
+  const validateContacts = () => {
+    if (senderName.trim().length < 2 || !PHONE_PATTERN.test(normalisePhone(senderPhone))) return "Enter a sender name and valid Kenyan phone number.";
+    if (recipientName.trim().length < 2 || !PHONE_PATTERN.test(normalisePhone(recipientPhone))) return "Enter a recipient name and valid Kenyan phone number.";
+    if (!deliveryInstructions.trim()) return "Add delivery instructions for the driver.";
+    return null;
+  };
+  const nextStep = () => {
+    setFormError(null);
+    if (step === 1) {
+      const error = validateParcel();
+      if (error) return setFormError(error);
+    }
+    if (step === 2) {
+      const error = validateContacts();
+      if (error) return setFormError(error);
+    }
+    setStep((current) => Math.min(current + 1, 3));
+  };
+  const submitOrder = (event: FormEvent) => {
+    event.preventDefault();
+    const error = validateContacts() || validateParcel();
+    if (error) return setFormError(error);
+    if (!quote || pickup.latitude == null || pickup.longitude == null ||
+        destination.latitude == null || destination.longitude == null) {
+      setFormError("Recalculate the route before placing your order.");
+      return;
+    }
+    if (!idempotencyKey.current) idempotencyKey.current = createRequestKey();
+    setFormError(null);
+    orderMutation.mutate({
+      pickup_address: pickup.address,
+      pickup_latitude: pickup.latitude,
+      pickup_longitude: pickup.longitude,
+      destination_address: destination.address,
+      destination_latitude: destination.latitude,
+      destination_longitude: destination.longitude,
+      quote_token: quote.quote_token,
+      idempotency_key: idempotencyKey.current,
+      parcel_category: category,
+      parcel_weight_kg: Number(weight),
+      parcel_description: description.trim() || undefined,
+      is_fragile: fragile || category === "fragile",
+      sender_name: senderName.trim(),
+      sender_phone: senderPhone.trim(),
+      recipient_name: recipientName.trim(),
+      recipient_phone: recipientPhone.trim(),
+      pickup_instructions: pickupInstructions.trim() || undefined,
+      delivery_instructions: deliveryInstructions.trim(),
+    });
+  };
+
+  return (
+    <PageShell eyebrow="Parcel booking" title="Send a parcel" subtitle="A few details, then your delivery is ready for the driver queue.">
+      <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(360px,0.9fr)]">
+        <section className="min-w-0 rounded-[22px] border border-[#ECEEF2] bg-white p-4 shadow-[0_8px_24px_rgba(17,19,21,0.05)] sm:p-6">
+          <div className="mb-6 grid grid-cols-4 gap-2">
+            {["Route", "Parcel", "Contacts", "Review"].map((label, index) => (
+              <button key={label} type="button" onClick={() => index < step && setStep(index)} className="text-left" aria-current={step === index ? "step" : undefined}>
+                <span className={`mb-2 block h-1 rounded-full ${index <= step ? "bg-[#F5A623]" : "bg-[#ECEEF2]"}`} />
+                <span className={`text-[9px] font-semibold sm:text-[10px] ${index === step ? "text-[#111315]" : "text-[#9299A3]"}`}>{index + 1}. {label}</span>
+              </button>
+            ))}
+          </div>
+
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div key={step} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }}>
+              {step === 0 && (
+                <div>
+                  <h2 className="text-base font-extrabold text-[#111315]">Where should we go?</h2>
+                  <p className="mt-1 text-xs text-[#737B86]">Choose a suggested address or use the map to pin each location.</p>
+                  <div className="mt-5 space-y-4">
+                    <LocationField label="Pickup location" icon="P" value={pickup} onChange={setPickupLocation} apiKey={apiKey} onUseCurrent={() => useCurrentLocation("pickup")} />
+                    <LocationField label="Delivery location" icon="D" value={destination} onChange={setDestinationLocation} apiKey={apiKey} onUseCurrent={() => useCurrentLocation("destination")} />
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" onClick={() => setActivePin("pickup")} className={`outline-btn min-h-10 px-3 py-2 text-[10px] ${activePin === "pickup" ? "border-[#F5A623] bg-[#FFF6E5]" : ""}`}>Adjust pickup pin</button>
+                    <button type="button" onClick={() => setActivePin("destination")} className={`outline-btn min-h-10 px-3 py-2 text-[10px] ${activePin === "destination" ? "border-[#F5A623] bg-[#FFF6E5]" : ""}`}>Adjust delivery pin</button>
+                  </div>
+                  {activePin && <p className="mt-2 text-[10px] font-medium text-[#A06C11]">Tap the map to place the {activePin === "pickup" ? "pickup" : "delivery"} pin.</p>}
+                  {geoError && <p role="alert" className="mt-2 text-[10px] text-red-700">{geoError}</p>}
+                  {!apiKey && (
+                    <p role="status" className="mt-4 rounded-xl border border-[#F2D9A9] bg-[#FFFCF5] p-3 text-[10px] leading-5 text-[#78520E]">
+                      Google Maps address search and interactive route maps need a browser-restricted Maps key configured on the backend. The server routing key stays private.
+                    </p>
+                  )}
+                  {mapsConfig.error && <ErrorNotice message="Map settings could not be loaded. Please try again." />}
+                </div>
+              )}
+
+              {step === 1 && (
+                <div>
+                  <h2 className="text-base font-extrabold text-[#111315]">What are you sending?</h2>
+                  <p className="mt-1 text-xs text-[#737B86]">Choose one category and tell us the parcel weight.</p>
+                  <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {PARCEL_CATEGORIES.map(({ value, label, detail, icon: Icon }) => (
+                      <button key={value} type="button" onClick={() => { setCategory(value); if (value === "fragile") setFragile(true); }} aria-pressed={category === value} className={`rounded-[16px] border p-3 text-left transition ${category === value ? "border-[#F5A623] bg-[#FFF8E9] shadow-[0_4px_14px_rgba(245,166,35,0.15)]" : "border-[#ECEEF2] bg-white hover:bg-[#F8F9FB]"}`}>
+                        <Icon size={17} className={category === value ? "text-[#A06C11]" : "text-[#737B86]"} />
+                        <span className="mt-2 block text-[10px] font-bold text-[#111315]">{label}</span>
+                        <span className="mt-1 block text-[9px] leading-4 text-[#9299A3]">{detail}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <label className="mt-4 block">
+                    <span className="mb-1.5 block text-[10px] font-semibold text-[#515965]">Parcel Weight (kg)</span>
+                    <input type="number" min="0.01" step="0.1" inputMode="decimal" value={weight} onChange={(event) => setWeight(event.target.value)} className="input-field" placeholder="e.g. 0.5" />
+                  </label>
+                  <label className="mt-3 block">
+                    <span className="mb-1.5 block text-[10px] font-semibold text-[#515965]">Parcel description <span className="font-normal text-[#9299A3]">(optional)</span></span>
+                    <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={4000} rows={3} className="input-field resize-y" placeholder="Describe the contents for your driver" />
+                  </label>
+                  <label className="mt-3 flex items-center gap-2 text-[11px] font-medium text-[#515965]">
+                    <input type="checkbox" checked={fragile || category === "fragile"} disabled={category === "fragile"} onChange={(event) => setFragile(event.target.checked)} className="h-4 w-4 rounded accent-[#F5A623] disabled:opacity-70" />
+                    This parcel needs fragile handling
+                  </label>
+                  <p className="mt-3 rounded-xl bg-[#F8F9FB] p-3 text-[10px] leading-4 text-[#737B86]">Weight is recorded for the driver; it does not add a surcharge. Delivery is priced only by driving distance.</p>
+                </div>
+              )}
+
+              {step === 2 && (
+                <div>
+                  <h2 className="text-base font-extrabold text-[#111315]">Who’s sending and receiving?</h2>
+                  <p className="mt-1 text-xs text-[#737B86]">We’ll use these details to coordinate the handoff.</p>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <ContactFields title="Sender" name={senderName} phone={senderPhone} setName={setSenderName} setPhone={setSenderPhone} />
+                    <ContactFields title="Recipient" name={recipientName} phone={recipientPhone} setName={setRecipientName} setPhone={setRecipientPhone} />
+                  </div>
+                  <label className="mt-4 block">
+                    <span className="mb-1.5 block text-[10px] font-semibold text-[#515965]">Pickup instructions <span className="font-normal text-[#9299A3]">(optional)</span></span>
+                    <textarea value={pickupInstructions} onChange={(event) => setPickupInstructions(event.target.value)} maxLength={4000} rows={2} className="input-field resize-y" placeholder="Gate code, building, or meeting point" />
+                  </label>
+                  <label className="mt-3 block">
+                    <span className="mb-1.5 block text-[10px] font-semibold text-[#515965]">Delivery instructions</span>
+                    <textarea value={deliveryInstructions} onChange={(event) => setDeliveryInstructions(event.target.value)} maxLength={4000} rows={2} className="input-field resize-y" placeholder="How should the driver hand over the parcel?" required />
+                  </label>
+                </div>
+              )}
+
+              {step === 3 && quote && (
+                <form onSubmit={submitOrder}>
+                  <h2 className="text-base font-extrabold text-[#111315]">Review your delivery</h2>
+                  <p className="mt-1 text-xs text-[#737B86]">The fee is calculated from the signed Google Maps route quote.</p>
+                  <div className="mt-4 space-y-3 rounded-[18px] bg-[#F8F9FB] p-4">
+                    <SummaryRoute label="Pickup" address={pickup.address} marker="P" />
+                    <SummaryRoute label="Delivery" address={destination.address} marker="D" />
+                    <div className="grid grid-cols-2 gap-3 border-t border-[#E8EAED] pt-3">
+                      <SummaryItem label="Parcel" value={categoryLabel(category)} />
+                      <SummaryItem label="Weight" value={`${weight} kg`} />
+                      <SummaryItem label="Sender" value={`${senderName} · ${senderPhone}`} />
+                      <SummaryItem label="Recipient" value={`${recipientName} · ${recipientPhone}`} />
+                    </div>
+                    {description && <SummaryItem label="Description" value={description} />}
+                    {fragile && <p className="rounded-lg bg-[#FFF3D9] px-2.5 py-2 text-[10px] font-semibold text-[#78520E]">Fragile item · handle with care</p>}
+                  </div>
+                  <div className="mt-4 rounded-[18px] border border-[#ECEEF2] bg-white p-4">
+                    <div className="flex items-center justify-between text-[11px] text-[#737B86]"><span>Driving distance</span><span className="font-semibold text-[#111315]">{Number(quote.distance_miles).toFixed(2)} mi</span></div>
+                    <div className="mt-2 flex items-center justify-between text-[11px] text-[#737B86]"><span>Rate</span><span className="font-semibold text-[#111315]">KSh 100 / mile</span></div>
+                    <div className="my-3 border-t border-dashed border-[#ECEEF2]" />
+                    <div className="flex items-center justify-between"><span className="text-xs font-bold text-[#111315]">Delivery charge</span><span className="text-lg font-extrabold tracking-tight text-[#111315]">{formatKsh(quote.delivery_fee_ksh)}</span></div>
+                    <p className="mt-1 text-[9px] text-[#9299A3]">About {formatDuration(quote.duration_seconds)} by road · No extra weight fee</p>
+                  </div>
+                  <button type="submit" disabled={orderMutation.isPending} className="brand-btn mt-4 min-h-12 w-full">
+                    {orderMutation.isPending ? "Placing order…" : "Confirm and Place Order"} <ArrowRight size={16} />
+                  </button>
+                </form>
+              )}
+            </motion.div>
+          </AnimatePresence>
+
+          {formError && <p role="alert" className="mt-4 rounded-xl border border-red-100 bg-red-50 px-3 py-2.5 text-[11px] font-medium text-red-700">{formError}</p>}
+
+          <div className="mt-6 flex items-center justify-between gap-3 border-t border-[#F0F1F4] pt-4">
+            {step > 0 ? (
+              <button type="button" onClick={() => { setFormError(null); setStep((current) => current - 1); }} className="outline-btn min-h-11 px-4 py-2.5 text-xs"><ArrowLeft size={14} /> Back</button>
+            ) : <span />}
+            {step === 0 ? (
+              <button type="button" onClick={() => { setFormError(null); quoteMutation.mutate(); }} disabled={!quoteIsReady || quoteMutation.isPending || pickup.latitude == null || destination.latitude == null} className="brand-btn min-h-11 px-4 py-2.5 text-xs">
+                {quoteMutation.isPending ? "Calculating route…" : "Calculate route"} <ArrowRight size={14} />
+              </button>
+            ) : step < 3 ? (
+              <button type="button" onClick={nextStep} className="brand-btn min-h-11 px-4 py-2.5 text-xs">Continue <ArrowRight size={14} /></button>
+            ) : null}
+          </div>
+        </section>
+
+        <aside className="min-w-0 space-y-4">
+          <section className="overflow-hidden rounded-[22px] border border-[#ECEEF2] bg-white p-2 shadow-[0_8px_24px_rgba(17,19,21,0.05)]">
+            <div className="h-[280px] overflow-hidden rounded-[16px] sm:h-[360px] xl:h-[440px]">
+              <ParcelRouteMap
+                apiKey={apiKey}
+                pickup={pickup}
+                destination={destination}
+                routePolyline={quote?.route_polyline || null}
+                activePin={activePin}
+                onMapPick={pickFromMap}
+              />
+            </div>
+          </section>
+          {quote ? (
+            <section className="rounded-[20px] bg-[#1E2024] p-4 text-white shadow-[0_8px_22px_rgba(17,19,21,0.12)]">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[10px] text-white/60">Current Google Maps route</p>
+                  <p className="mt-1 text-xl font-extrabold">{Number(quote.distance_miles).toFixed(2)} miles</p>
+                </div>
+                <span className="rounded-[13px] bg-[#F5A623] px-3 py-2 text-sm font-extrabold text-[#111315]">{formatKsh(quote.delivery_fee_ksh)}</span>
+              </div>
+              <p className="mt-2 text-[10px] text-white/55">KSh 100 per mile · {formatDuration(quote.duration_seconds)} estimated drive</p>
+            </section>
+          ) : (
+            <section className="rounded-[20px] border border-[#ECEEF2] bg-white p-4">
+              <p className="text-xs font-bold text-[#111315]">Route and price</p>
+              <p className="mt-1 text-[10px] leading-4 text-[#737B86]">Select both confirmed locations, then calculate the actual driving route to see your delivery fee.</p>
+            </section>
+          )}
+        </aside>
+      </div>
+    </PageShell>
+  );
+}
+
+export function CustomerOrdersPage() {
+  const orders = useQuery({
+    queryKey: ["customer", "orders", 1],
+    queryFn: () => customerApi.orders(),
+    refetchInterval: 15000,
+  });
+  return (
+    <PageShell eyebrow="Your deliveries" title="My deliveries" subtitle="Order status refreshes automatically while you’re here.">
+      <div className="mx-auto max-w-[1000px] space-y-3">
+        {orders.isLoading ? <LoadingCard /> : orders.error ? <ErrorNotice message={orders.error.message} /> : orders.data?.items.length ? (
+          orders.data.items.map((order) => <OrderCard key={order.id} order={order} />)
+        ) : (
+          <EmptyState title="No deliveries yet" detail="When you place a parcel order, its tracking status will appear here." action={<Link to="/customer/send" className="brand-btn mt-4">Send a Parcel <ArrowRight size={15} /></Link>} />
+        )}
+      </div>
+    </PageShell>
+  );
+}
+
+export function CustomerTrackingPage() {
+  const navigate = useNavigate();
+  const { reference } = useParams();
+  const [referenceInput, setReferenceInput] = useState(reference || "");
+  useEffect(() => setReferenceInput(reference || ""), [reference]);
+  const tracking = useQuery({
+    queryKey: ["customer", "track", reference],
+    queryFn: () => customerApi.track(reference || ""),
+    enabled: !!reference,
+    refetchInterval: reference ? 15000 : false,
+  });
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const code = referenceInput.trim().toUpperCase();
+    if (code) navigate(`/customer/track/${encodeURIComponent(code)}`);
+  };
+
+  return (
+    <PageShell eyebrow="Parcel tracking" title="Track an order" subtitle="Enter the delivery reference from your confirmation.">
+      <div className="mx-auto max-w-[1000px] space-y-4">
+        <form onSubmit={submit} className="flex flex-col gap-2 rounded-[20px] border border-[#ECEEF2] bg-white p-3 shadow-[0_5px_18px_rgba(17,19,21,0.04)] sm:flex-row">
+          <input value={referenceInput} onChange={(event) => setReferenceInput(event.target.value)} className="input-field min-w-0 flex-1" placeholder="e.g. ZD-261228-AB12CD34" aria-label="Order reference" />
+          <button type="submit" disabled={!referenceInput.trim()} className="brand-btn min-h-11 px-4 py-2.5 text-xs"><MapPinned size={15} /> Track</button>
+        </form>
+        {!reference && <CustomerOrdersPageCompact />}
+        {tracking.isLoading && reference && <LoadingCard />}
+        {tracking.error && <ErrorNotice message={tracking.error.message} />}
+        {tracking.data && <TrackingDetail order={tracking.data.order} driverName={tracking.data.driver?.full_name || null} />}
+      </div>
+    </PageShell>
+  );
+}
+
+export function CustomerOrderDetailPage() {
+  const { orderId } = useParams();
+  const parsedId = Number(orderId);
+  const order = useQuery({
+    queryKey: ["customer", "order", parsedId],
+    queryFn: () => customerApi.order(parsedId),
+    enabled: Number.isInteger(parsedId) && parsedId > 0,
+    refetchInterval: 15000,
+  });
+  return (
+    <PageShell eyebrow="Delivery tracking" title="Your parcel" subtitle="We’ll refresh delivery progress automatically.">
+      <div className="mx-auto max-w-[1000px]">
+        {order.isLoading ? <LoadingCard /> : order.error ? <ErrorNotice message={order.error.message} /> : order.data ? (
+          <TrackingDetail order={order.data.order} driverName={order.data.driver?.full_name || null} />
+        ) : <ErrorNotice message="Delivery not found." />}
+      </div>
+    </PageShell>
+  );
+}
+
+export function CustomerProfilePage() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  return (
+    <PageShell eyebrow="Your account" title="Profile" subtitle="The details attached to your customer account.">
+      <div className="mx-auto max-w-[720px] space-y-4">
+        <section className="rounded-[22px] border border-[#ECEEF2] bg-white p-5 shadow-[0_8px_24px_rgba(17,19,21,0.05)]">
+          <div className="flex items-center gap-3">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#FFF3D9] text-[#A06C11]"><UserRound size={20} /></span>
+            <div>
+              <h2 className="text-sm font-extrabold text-[#111315]">{user?.full_name || "Customer"}</h2>
+              <p className="mt-1 text-[10px] text-[#737B86]">{user?.email}</p>
+            </div>
+          </div>
+          {user?.phone_number && <p className="mt-4 flex items-center gap-2 border-t border-[#F0F1F4] pt-4 text-xs text-[#515965]"><Phone size={14} /> {user.phone_number}</p>}
+        </section>
+        <button type="button" onClick={() => { logout(); navigate("/", { replace: true }); }} className="outline-btn w-full text-xs">Sign out</button>
+      </div>
+    </PageShell>
+  );
+}
+
+function CustomerOrdersPageCompact() {
+  const orders = useQuery({ queryKey: ["customer", "orders", 1], queryFn: () => customerApi.orders() });
+  if (orders.isLoading || !orders.data?.items.length) return null;
+  return (
+    <section className="space-y-2">
+      <h2 className="px-1 text-xs font-bold text-[#111315]">Your recent orders</h2>
+      {orders.data.items.slice(0, 5).map((order) => <OrderCard key={order.id} order={order} />)}
+    </section>
+  );
+}
+
+function TrackingDetail({ order, driverName }: { order: Trip; driverName: string | null }) {
+  const mapsConfig = useQuery({ queryKey: ["maps", "config"], queryFn: mapsApi.config, staleTime: 5 * 60 * 1000 });
+  const [pickup, destination] = useMemo(() => [
+    { address: order.pickup_location, latitude: order.pickup_latitude, longitude: order.pickup_longitude },
+    { address: order.destination, latitude: order.destination_latitude, longitude: order.destination_longitude },
+  ], [order]);
+  const activeIndex = order.trip_status === "requested" ? -1 : TRACKING_STEPS.findIndex(([status]) => status === order.trip_status);
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.85fr)]">
+      <section className="overflow-hidden rounded-[22px] border border-[#ECEEF2] bg-white p-2 shadow-[0_8px_24px_rgba(17,19,21,0.05)]">
+        <div className="h-[300px] overflow-hidden rounded-[16px] sm:h-[430px]">
+          <ParcelRouteMap apiKey={mapsConfig.data?.google_maps_browser_api_key || ""} pickup={pickup} destination={destination} routePolyline={order.route_polyline} activePin={null} onMapPick={() => {}} />
+        </div>
+      </section>
+      <section className="space-y-4">
+        <div className="rounded-[22px] bg-[#1E2024] p-5 text-white shadow-[0_8px_22px_rgba(17,19,21,0.12)]">
+          <p className="text-[10px] text-white/55">Order reference</p>
+          <p className="mt-1 text-lg font-extrabold">{order.order_reference || `#${order.id}`}</p>
+          <span className="mt-3 inline-flex rounded-full bg-[#F5A623] px-3 py-1.5 text-[10px] font-bold capitalize text-[#111315]">{order.trip_status.replace(/_/g, " ")}</span>
+          <p className="mt-3 text-[10px] text-white/65">{order.distance_miles?.toFixed(2)} miles · {formatKsh(order.delivery_fee_ksh || 0)}</p>
+        </div>
+        {driverName && (
+          <div className="rounded-[20px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)]">
+            <p className="text-[10px] text-[#9299A3]">Your driver</p>
+            <p className="mt-1 text-sm font-bold text-[#111315]">{driverName}</p>
+            <p className="mt-1 text-[9px] text-[#737B86]">Driver contact details are not shown here.</p>
+          </div>
+        )}
+        <div className="rounded-[20px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)]">
+          <h2 className="text-xs font-extrabold text-[#111315]">Delivery progress</h2>
+          <div className="mt-4 space-y-0">
+            <TimelineItem label="Order received" detail={formatDate(order.created_at)} active={order.trip_status !== "cancelled"} done={order.trip_status !== "cancelled"} />
+            {TRACKING_STEPS.map(([status, label], index) => (
+              <TimelineItem key={status} label={label} detail={status === order.trip_status ? "Current status" : undefined} active={order.trip_status !== "cancelled"} done={activeIndex >= index} current={status === order.trip_status} last={index === TRACKING_STEPS.length - 1} />
+            ))}
+            {order.trip_status === "cancelled" && <TimelineItem label="Cancelled" active done last />}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ParcelRouteMap({
+  apiKey,
+  pickup,
+  destination,
+  routePolyline,
+  activePin,
+  onMapPick,
+}: {
+  apiKey: string;
+  pickup: Point;
+  destination: Point;
+  routePolyline: string | null;
+  activePin: PinTarget;
+  onMapPick: (target: PinTarget, point: Point) => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<google.maps.Map | null>(null);
+  const markersRef = useRef<google.maps.Marker[]>([]);
+  const routeRef = useRef<google.maps.Polyline | null>(null);
+  const [mapError, setMapError] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
+  const hasPickup = pickup.latitude != null && pickup.longitude != null;
+  const hasDestination = destination.latitude != null && destination.longitude != null;
+
+  useEffect(() => {
+    if (!apiKey || !containerRef.current) return;
+    let cancelled = false;
+    loadGoogleMaps(apiKey).then((maps) => {
+      if (cancelled || !containerRef.current) return;
+      mapRef.current = new maps.Map(containerRef.current, {
+        center: { lat: -1.2864, lng: 36.8172 },
+        zoom: 12,
+        disableDefaultUI: false,
+        mapTypeControl: false,
+        streetViewControl: false,
+        fullscreenControl: false,
+        clickableIcons: false,
+      });
+      setMapError(false);
+      setMapReady(true);
+    }).catch(() => {
+      if (!cancelled) setMapError(true);
+    });
+    return () => { cancelled = true; };
+  }, [apiKey]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map || !window.google?.maps) return;
+    markersRef.current.forEach((marker) => marker.setMap(null));
+    markersRef.current = [];
+    routeRef.current?.setMap(null);
+    routeRef.current = null;
+    const bounds = new google.maps.LatLngBounds();
+    if (hasPickup) {
+      const position = { lat: pickup.latitude as number, lng: pickup.longitude as number };
+      bounds.extend(position);
+      markersRef.current.push(new google.maps.Marker({ map, position, label: { text: "P", color: "#FFFFFF", fontWeight: "700" }, title: "Pickup" }));
+    }
+    if (hasDestination) {
+      const position = { lat: destination.latitude as number, lng: destination.longitude as number };
+      bounds.extend(position);
+      markersRef.current.push(new google.maps.Marker({ map, position, label: { text: "D", color: "#FFFFFF", fontWeight: "700" }, title: "Delivery" }));
+    }
+    if (routePolyline && google.maps.geometry?.encoding) {
+      const path = google.maps.geometry.encoding.decodePath(routePolyline);
+      routeRef.current = new google.maps.Polyline({ map, path, strokeColor: "#E59412", strokeOpacity: 0.9, strokeWeight: 5 });
+      path.forEach((point) => bounds.extend(point));
+    }
+    if (!bounds.isEmpty()) map.fitBounds(bounds, 48);
+  }, [mapReady, hasPickup, hasDestination, pickup.latitude, pickup.longitude, destination.latitude, destination.longitude, routePolyline]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map || !activePin) return;
+    const listener = map.addListener("click", (event: google.maps.MapMouseEvent) => {
+      const position = event.latLng;
+      if (!position) return;
+      const latitude = position.lat();
+      const longitude = position.lng();
+      const geocoder = new google.maps.Geocoder();
+      geocoder.geocode({ location: position }, (results, status) => {
+        const address = status === "OK" && results?.[0]?.formatted_address
+          ? results[0].formatted_address
+          : `Pinned location (${latitude.toFixed(5)}, ${longitude.toFixed(5)})`;
+        onMapPick(activePin, { address, latitude, longitude });
+      });
+    });
+    return () => listener.remove();
+  }, [mapReady, activePin, onMapPick]);
+
+  if (!apiKey || mapError) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center bg-[#F3F4F6] px-5 text-center">
+        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#A06C11] shadow-sm"><MapPinned size={20} /></span>
+        <p className="mt-3 text-xs font-bold text-[#414852]">{mapError ? "Google Maps couldn’t load" : "Interactive map unavailable"}</p>
+        <p className="mt-1 max-w-xs text-[10px] leading-4 text-[#737B86]">
+          {mapError ? "Check the restricted browser key and Maps JavaScript API settings." : "A browser-restricted Maps key is required to show real routes and search locations."}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="relative h-full w-full">
+      <div ref={containerRef} className="h-full w-full" role="application" aria-label="Parcel route map" />
+      {!mapReady && <div className="absolute inset-0 flex items-center justify-center bg-[#F3F4F6]/85 text-xs font-semibold text-[#737B86]">Loading Google Maps…</div>}
+      {activePin && <div className="absolute bottom-3 left-3 right-3 rounded-xl bg-[#1E2024]/95 px-3 py-2 text-center text-[10px] font-semibold text-white">Tap the map to set the {activePin === "pickup" ? "pickup" : "delivery"} point</div>}
+      {!activePin && !hasPickup && !hasDestination && <div className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-2 text-[10px] font-semibold text-[#515965] shadow">Search a location or use your current position</div>}
+    </div>
+  );
+}
+
+function LocationField({
+  label,
+  icon,
+  value,
+  onChange,
+  apiKey,
+  onUseCurrent,
+}: {
+  label: string;
+  icon: string;
+  value: Point;
+  onChange: (point: Point) => void;
+  apiKey: string;
+  onUseCurrent: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [placesUnavailable, setPlacesUnavailable] = useState(false);
+  const [suggestions, setSuggestions] = useState<google.maps.places.AutocompleteSuggestion[]>([]);
+  const sessionToken = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
+  const isConfirmed = value.latitude != null && value.longitude != null;
+  useEffect(() => {
+    const query = value.address.trim();
+    if (!apiKey || query.length < 3 || isConfirmed) {
+      setSuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    const timeout = window.setTimeout(() => {
+      loadGoogleMaps(apiKey).then(async (maps) => {
+        if (cancelled || !maps.places?.AutocompleteSuggestion) return;
+        sessionToken.current ??= new maps.places.AutocompleteSessionToken();
+        const result = await maps.places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+          input: query,
+          includedRegionCodes: ["ke"],
+          language: "en",
+          sessionToken: sessionToken.current,
+        });
+        if (!cancelled) {
+          setSuggestions(result.suggestions.filter((suggestion) => !!suggestion.placePrediction));
+          setPlacesUnavailable(false);
+        }
+      }).catch(() => {
+        if (!cancelled) {
+          setSuggestions([]);
+          setPlacesUnavailable(true);
+        }
+      });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [apiKey, isConfirmed, onChange, value.address]);
+
+  const selectSuggestion = async (suggestion: google.maps.places.AutocompleteSuggestion) => {
+    const prediction = suggestion.placePrediction;
+    if (!prediction) return;
+    try {
+      const { place } = await prediction.toPlace().fetchFields({ fields: ["formattedAddress", "location"] });
+      if (!place.location) {
+        setPlacesUnavailable(true);
+        return;
+      }
+      onChange({
+        address: place.formattedAddress || prediction.text.toString(),
+        latitude: place.location.lat(),
+        longitude: place.location.lng(),
+      });
+      sessionToken.current = null;
+      setSuggestions([]);
+      setPlacesUnavailable(false);
+    } catch {
+      setPlacesUnavailable(true);
+    }
+  };
+  return (
+    <div className="relative">
+      <label className="mb-1.5 block text-[10px] font-semibold text-[#515965]">{label}</label>
+      <div className="flex gap-2">
+        <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] text-xs font-extrabold ${icon === "P" ? "bg-[#FFF3D9] text-[#8A5E12]" : "bg-[#EEF3FF] text-[#405789]"}`}>{icon}</span>
+        <input
+          ref={inputRef}
+          value={value.address}
+          onChange={(event) => onChange({ address: event.target.value, latitude: null, longitude: null })}
+          className="input-field min-w-0"
+          placeholder={apiKey ? "Search address or place" : "Use the map pin or current location"}
+          autoComplete="off"
+          aria-label={label}
+        />
+        <button type="button" onClick={onUseCurrent} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] border border-[#ECEEF2] text-[#68707C] transition hover:bg-[#F8F9FB]" aria-label={`Use current location for ${label.toLowerCase()}`} title="Use current location">
+          <LocateFixed size={17} />
+        </button>
+      </div>
+      {suggestions.length > 0 && (
+        <ul role="listbox" aria-label={`${label} suggestions`} className="absolute left-[58px] right-[52px] top-[calc(100%-1px)] z-30 overflow-hidden rounded-xl border border-[#ECEEF2] bg-white shadow-[0_12px_30px_rgba(17,19,21,0.16)]">
+          {suggestions.map((suggestion, index) => {
+            const prediction = suggestion.placePrediction;
+            if (!prediction) return null;
+            return (
+              <li key={`${prediction.placeId}-${index}`}>
+                <button type="button" role="option" onMouseDown={(event) => event.preventDefault()} onClick={() => void selectSuggestion(suggestion)} className="flex min-h-11 w-full items-center gap-2 border-b border-[#F0F1F4] px-3 py-2 text-left text-[10px] text-[#414852] last:border-0 hover:bg-[#FFF8E9]">
+                  <MapPin size={13} className="shrink-0 text-[#A06C11]" />
+                  <span className="line-clamp-2">{prediction.text.toString()}</span>
+                </button>
+              </li>
+            );
+          })}
+          <li aria-hidden="true" className="px-3 py-1.5 text-right text-[8px] font-medium text-[#9299A3]">Powered by Google</li>
+        </ul>
+      )}
+      <p className={`mt-1.5 text-[9px] ${isConfirmed ? "font-semibold text-[#16803C]" : "text-[#9299A3]"}`}>
+        {isConfirmed ? `Location confirmed · ${value.latitude?.toFixed(5)}, ${value.longitude?.toFixed(5)}` : placesUnavailable ? "Select a map pin or allow Google Places access." : "Choose a suggestion to confirm the exact point."}
+      </p>
+    </div>
+  );
+}
+
+function ContactFields({ title, name, phone, setName, setPhone }: {
+  title: string;
+  name: string;
+  phone: string;
+  setName: (value: string) => void;
+  setPhone: (value: string) => void;
+}) {
+  return (
+    <div className="rounded-[17px] bg-[#F8F9FB] p-3">
+      <h3 className="mb-3 text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#A06C11]">{title}</h3>
+      <label className="mb-3 block">
+        <span className="mb-1 block text-[9px] font-semibold text-[#68707C]">Full name</span>
+        <input value={name} onChange={(event) => setName(event.target.value)} className="input-field py-2.5 text-xs" autoComplete="name" required />
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-[9px] font-semibold text-[#68707C]">Kenyan phone number</span>
+        <input value={phone} onChange={(event) => setPhone(event.target.value)} className="input-field py-2.5 text-xs" type="tel" placeholder="+254 7XX XXX XXX" autoComplete="tel" required />
+      </label>
+    </div>
+  );
+}
+
+function OrderCard({ order }: { order: Trip }) {
+  return (
+    <Link to={`/customer/orders/${order.id}`} className="block rounded-[19px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_9px_22px_rgba(17,19,21,0.08)]">
+      <div className="flex items-start gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[#FFF3D9] text-[#A06C11]"><Package size={16} /></span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <p className="truncate text-xs font-extrabold text-[#111315]">{order.order_reference || `Delivery #${order.id}`}</p>
+            <span className="shrink-0 rounded-full bg-[#F3F4F6] px-2.5 py-1 text-[9px] font-semibold capitalize text-[#515965]">{order.trip_status.replace(/_/g, " ")}</span>
+          </div>
+          <p className="mt-2 truncate text-[10px] text-[#515965]"><span className="font-semibold">From:</span> {order.pickup_location}</p>
+          <p className="mt-1 truncate text-[10px] text-[#737B86]"><span className="font-semibold">To:</span> {order.destination}</p>
+          <div className="mt-3 flex items-center justify-between text-[9px] text-[#9299A3]">
+            <span>{formatDate(order.created_at)} · {order.distance_miles?.toFixed(2)} mi</span>
+            <span className="font-extrabold text-[#111315]">{formatKsh(order.delivery_fee_ksh || 0)}</span>
+          </div>
+        </div>
+        <ChevronRight size={15} className="mt-1 shrink-0 text-[#9299A3]" />
+      </div>
+    </Link>
+  );
+}
+
+function PageShell({ eyebrow, title, subtitle, children }: { eyebrow: string; title: string; subtitle: string; children: React.ReactNode }) {
+  return (
+    <div className="min-h-[100svh] bg-[#F8F9FB]">
+      <header className="px-4 pb-4 pt-5 sm:px-7 sm:pt-7 lg:px-9">
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A06C11]">{eyebrow}</p>
+        <h1 className="mt-1 text-[23px] font-extrabold leading-tight tracking-[-0.04em] text-[#111315] sm:text-[26px]">{title}</h1>
+        <p className="mt-1 text-xs text-[#8E95A2]">{subtitle}</p>
+      </header>
+      <div className="px-3 pb-6 sm:px-6 lg:px-8">{children}</div>
+    </div>
+  );
+}
+
+function InfoCard({ icon, title, detail }: { icon: React.ReactNode; title: string; detail: string }) {
+  return (
+    <article className="rounded-[19px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)]">
+      <span className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[#FFF3D9] text-[#A06C11]">{icon}</span>
+      <h3 className="mt-3 text-xs font-extrabold text-[#111315]">{title}</h3>
+      <p className="mt-1 text-[10px] leading-4 text-[#737B86]">{detail}</p>
+    </article>
+  );
+}
+
+function SummaryRoute({ label, address, marker }: { label: string; address: string; marker: string }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#FFF3D9] text-[9px] font-extrabold text-[#8A5E12]">{marker}</span>
+      <div className="min-w-0">
+        <p className="text-[9px] font-semibold text-[#9299A3]">{label}</p>
+        <p className="mt-0.5 text-[10px] font-semibold leading-4 text-[#414852]">{address}</p>
+      </div>
+    </div>
+  );
+}
+
+function SummaryItem({ label, value }: { label: string; value: string }) {
+  return <div className="min-w-0"><p className="text-[9px] text-[#9299A3]">{label}</p><p className="mt-0.5 break-words text-[10px] font-semibold text-[#414852]">{value}</p></div>;
+}
+
+function TimelineItem({ label, detail, active, done, current, last }: { label: string; detail?: string; active?: boolean; done?: boolean; current?: boolean; last?: boolean }) {
+  return (
+    <div className="flex gap-3">
+      <div className="flex w-4 shrink-0 flex-col items-center">
+        <span className={`mt-0.5 flex h-4 w-4 items-center justify-center rounded-full ${done ? "bg-[#16A34A] text-white" : current ? "bg-[#F5A623]" : "border border-[#D1D5DB] bg-white"} ${!active ? "opacity-50" : ""}`}>
+          {done && <Check size={10} strokeWidth={3} />}
+        </span>
+        {!last && <span className={`my-1 min-h-6 w-px flex-1 ${done ? "bg-[#16A34A]/40" : "bg-[#E5E7EB]"}`} />}
+      </div>
+      <div className="pb-3">
+        <p className={`text-[10px] font-semibold ${done || current ? "text-[#111315]" : "text-[#9299A3]"}`}>{label}</p>
+        {detail && <p className="mt-0.5 text-[9px] text-[#9299A3]">{detail}</p>}
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({ title, detail, action }: { title: string; detail: string; action?: React.ReactNode }) {
+  return <div className="rounded-[20px] border border-[#ECEEF2] bg-white px-5 py-8 text-center shadow-[0_5px_18px_rgba(17,19,21,0.04)]"><Package className="mx-auto text-[#A06C11]" size={20} /><p className="mt-3 text-xs font-bold text-[#414852]">{title}</p><p className="mt-1 text-[10px] text-[#9299A3]">{detail}</p>{action}</div>;
+}
+
+function LoadingCard() {
+  return <div className="h-28 animate-pulse rounded-[20px] border border-[#ECEEF2] bg-white" />;
+}
+
+function ErrorNotice({ message }: { message: string }) {
+  return <div role="alert" className="flex items-start gap-2 rounded-[16px] border border-red-100 bg-red-50 p-3 text-[10px] text-red-700"><AlertCircle size={14} className="mt-0.5 shrink-0" /><span>{message}</span></div>;
+}
+
+function formatKsh(amount: number) {
+  return `KSh ${new Intl.NumberFormat("en-KE", { maximumFractionDigits: 0 }).format(amount)}`;
+}
+
+function formatDuration(seconds: number) {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours} hr ${minutes % 60} min`;
+}
+
+function categoryLabel(value: string) {
+  return PARCEL_CATEGORIES.find((category) => category.value === value)?.label || value;
+}
+
+function normalisePhone(value: string) {
+  return value.replace(/[\s()-]/g, "");
+}
+
+function createRequestKey() {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("en-KE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}

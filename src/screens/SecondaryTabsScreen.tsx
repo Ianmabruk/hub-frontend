@@ -44,14 +44,34 @@ export function SecondaryTabsScreen({
 function DrivePage() {
   const queryClient = useQueryClient();
   const dashboard = useQuery({ queryKey: ["driver", "dashboard"], queryFn: () => driverApi.dashboard() });
+  const status = dashboard.data?.driver.availability_status || "offline";
+  const online = status === "online";
   const trips = useQuery({ queryKey: ["driver", "trips", "history"], queryFn: () => driverApi.tripHistory({ per_page: 10 }) });
+  const availableTrips = useQuery({
+    queryKey: ["driver", "available-trips"],
+    queryFn: () => driverApi.availableTrips({ per_page: 20 }),
+    enabled: online && dashboard.data?.driver.verification_status === "approved",
+    refetchInterval: online ? 15000 : false,
+  });
+  const acceptTrip = useMutation({
+    mutationFn: (tripId: number) => driverApi.acceptTrip(tripId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["driver", "trips"] });
+      await queryClient.invalidateQueries({ queryKey: ["driver", "available-trips"] });
+      await queryClient.invalidateQueries({ queryKey: ["driver", "dashboard"] });
+    },
+  });
+  const updateTripStatus = useMutation({
+    mutationFn: ({ tripId, status }: { tripId: number; status: Trip["trip_status"] }) => driverApi.updateTripStatus(tripId, status),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["driver", "trips"] });
+      await queryClient.invalidateQueries({ queryKey: ["driver", "dashboard"] });
+    },
+  });
   const availability = useMutation({
     mutationFn: (status: "online" | "offline") => driverApi.setAvailability(status),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["driver", "dashboard"] }),
   });
-  const status = dashboard.data?.driver.availability_status || "offline";
-  const online = status === "online";
-
   return (
     <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
       <section className="overflow-hidden rounded-[22px] border border-[#ECEEF2] bg-white p-2 shadow-[0_8px_24px_rgba(17,19,21,0.05)] lg:col-span-8">
@@ -78,6 +98,82 @@ function DrivePage() {
         </button>
       </section>
       {availability.error && <div className="lg:col-span-12"><ErrorBanner message={availability.error.message} /></div>}
+
+      {dashboard.data?.driver.verification_status === "approved" && (
+        <section className="lg:col-span-12">
+          <SectionHeading title="Available parcel deliveries" subtitle={online ? "New requests refresh automatically" : "Go online to see delivery requests"} />
+          {availableTrips.error && <ErrorBanner message={availableTrips.error.message} />}
+          {acceptTrip.error && <ErrorBanner message={acceptTrip.error.message} />}
+          {availableTrips.isLoading && online ? <LoadingCard /> : availableTrips.data?.items.length ? (
+            <div className="grid gap-2.5 xl:grid-cols-2">
+              {availableTrips.data.items.map((trip) => (
+                <article key={trip.id} className="rounded-[19px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)]">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-[#A06C11]">{trip.order_reference}</p>
+                      <p className="mt-1 truncate text-xs font-extrabold text-[#111315]">{trip.pickup_location}</p>
+                      <p className="mt-1 truncate text-[10px] text-[#737B86]">To {trip.destination}</p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-[#FFF3D9] px-3 py-1.5 text-[10px] font-extrabold text-[#111315]">KSh {trip.delivery_fee_ksh}</span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[9px] text-[#737B86]">
+                    <span>{trip.distance_miles?.toFixed(2)} mi</span>
+                    <span>{trip.parcel_category?.replace(/_/g, " ")}</span>
+                    <span>{trip.parcel_weight_kg} kg</span>
+                    {trip.is_fragile && <span className="font-semibold text-[#A06C11]">Fragile</span>}
+                  </div>
+                  <div className="mt-2 border-t border-[#F0F1F4] pt-2 text-[9px] text-[#515965]">
+                    Recipient: {trip.recipient_name} · {trip.recipient_phone}
+                    {trip.delivery_instructions && <p className="mt-1 text-[#737B86]">{trip.delivery_instructions}</p>}
+                  </div>
+                  <button type="button" onClick={() => acceptTrip.mutate(trip.id)} disabled={acceptTrip.isPending || !online} className="brand-btn mt-3 min-h-10 w-full py-2 text-[10px]">
+                    {acceptTrip.isPending && acceptTrip.variables === trip.id ? "Accepting…" : "Accept delivery"}
+                  </button>
+                </article>
+              ))}
+            </div>
+          ) : online ? (
+            <EmptyCard icon={<MapPin size={18} />} title="No delivery requests nearby" message="New parcel orders will appear here when available." />
+          ) : (
+            <EmptyCard icon={<MapPin size={18} />} title="You’re offline" message="Go online to see available parcel deliveries." />
+          )}
+        </section>
+      )}
+
+      <section className="lg:col-span-12">
+        <SectionHeading title="Active deliveries" subtitle="Update the parcel status as it moves through the existing trip lifecycle" />
+        {trips.isLoading ? <LoadingCard /> : trips.error ? <ErrorBanner message={trips.error.message} /> : (
+          <div className="space-y-2">
+            {(trips.data?.items || []).filter((trip) => trip.order_type === "parcel" && !["completed", "cancelled"].includes(trip.trip_status)).map((trip) => (
+              <article key={trip.id} className="rounded-[18px] border border-[#ECEEF2] bg-white p-3.5 shadow-[0_4px_15px_rgba(17,19,21,0.035)]">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[9px] font-bold uppercase tracking-wide text-[#A06C11]">{trip.order_reference}</p>
+                    <p className="mt-1 truncate text-xs font-bold text-[#111315]">{trip.pickup_location}</p>
+                    <p className="mt-1 truncate text-[10px] text-[#737B86]">To {trip.destination}</p>
+                    <p className="mt-2 text-[9px] text-[#515965]">{trip.recipient_name} · {trip.recipient_phone}</p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-[#F3F4F6] px-2.5 py-1 text-[9px] font-semibold capitalize text-[#515965]">{trip.trip_status.replace(/_/g, " ")}</span>
+                </div>
+                {nextTripStatus(trip.trip_status) && (
+                  <button
+                    type="button"
+                    onClick={() => updateTripStatus.mutate({ tripId: trip.id, status: nextTripStatus(trip.trip_status)!.status })}
+                    disabled={updateTripStatus.isPending}
+                    className="brand-btn mt-3 min-h-10 w-full py-2 text-[10px]"
+                  >
+                    {updateTripStatus.isPending && updateTripStatus.variables?.tripId === trip.id ? "Updating…" : nextTripStatus(trip.trip_status)!.label}
+                  </button>
+                )}
+              </article>
+            ))}
+            {!(trips.data?.items || []).some((trip) => trip.order_type === "parcel" && !["completed", "cancelled"].includes(trip.trip_status)) && (
+              <EmptyCard icon={<MapPin size={18} />} title="No active deliveries" message="Accepted parcel deliveries will appear here." />
+            )}
+          </div>
+        )}
+        {updateTripStatus.error && <ErrorBanner message={updateTripStatus.error.message} />}
+      </section>
 
       <section className="lg:col-span-12">
         <SectionHeading title="Recent trips" subtitle="Your latest activity" />
@@ -259,13 +355,23 @@ function TripRow({ trip }: { trip: Trip }) {
           <p className="truncate text-[10px] text-[#737B86]">{trip.destination}</p>
         </div>
         <div className="text-right">
-          <span className="text-xs font-extrabold text-[#111315]">{formatMoney(trip.fare_amount_cents)}</span>
+          <span className="text-xs font-extrabold text-[#111315]">{trip.order_type === "parcel" ? `KSh ${trip.delivery_fee_ksh ?? 0}` : formatMoney(trip.fare_amount_cents)}</span>
           <p className="mt-1 text-[9px] capitalize text-[#9299A3]">{trip.trip_status.replace(/_/g, " ")}</p>
         </div>
       </div>
       <p className="mt-2 pl-11 text-[9px] text-[#9299A3]">{formatDate(trip.created_at)}</p>
     </article>
   );
+}
+
+function nextTripStatus(status: Trip["trip_status"]): { status: Trip["trip_status"]; label: string } | null {
+  const transitions: Partial<Record<Trip["trip_status"], { status: Trip["trip_status"]; label: string }>> = {
+    accepted: { status: "arrived", label: "I’m at pickup" },
+    arrived: { status: "picked_up", label: "Parcel collected" },
+    picked_up: { status: "in_progress", label: "Start delivery" },
+    in_progress: { status: "completed", label: "Mark delivered" },
+  };
+  return transitions[status] || null;
 }
 
 function NotificationCard({ notification, onRead, isPending }: { notification: Notification; onRead: () => void; isPending: boolean }) {

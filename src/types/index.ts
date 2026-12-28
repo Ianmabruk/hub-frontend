@@ -1,5 +1,6 @@
 export type UserRole =
   | "driver"
+  | "customer"
   | "super_admin"
   | "operations_admin"
   | "support_admin"
@@ -19,6 +20,8 @@ export interface User {
   id: number;
   email: string;
   role: UserRole;
+  full_name: string | null;
+  phone_number: string | null;
   account_status: string;
   created_at: string;
   updated_at: string;
@@ -42,7 +45,10 @@ export interface Driver {
 
 export interface Trip {
   id: number;
-  driver_id: number;
+  driver_id: number | null;
+  customer_id: number | null;
+  order_reference: string | null;
+  order_type: "ride" | "parcel";
   pickup_location: string;
   destination: string;
   pickup_latitude: number | null;
@@ -51,6 +57,22 @@ export interface Trip {
   destination_longitude: number | null;
   trip_status: TripStatus;
   fare_amount_cents: number;
+  route_distance_meters: number | null;
+  distance_miles: number | null;
+  rate_per_mile_ksh: number | null;
+  delivery_fee_ksh: number | null;
+  route_duration_seconds: number | null;
+  route_polyline: string | null;
+  parcel_category: string | null;
+  parcel_weight_kg: number | null;
+  parcel_description: string | null;
+  is_fragile: boolean;
+  sender_name: string | null;
+  sender_phone: string | null;
+  recipient_name: string | null;
+  recipient_phone: string | null;
+  pickup_instructions: string | null;
+  delivery_instructions: string | null;
   started_at: string | null;
   completed_at: string | null;
   created_at: string;

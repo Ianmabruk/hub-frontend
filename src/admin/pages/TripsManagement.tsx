@@ -27,14 +27,14 @@ export function TripsManagement() {
           <tbody>
             {items.length ? items.map((t: any) => (
               <tr key={t.id} className="border-b border-border-subtle">
-                <td className="p-3 text-ink font-medium">#{t.id}</td>
-                <td className="p-3 text-ink">Driver {t.driver_id}</td>
+                <td className="p-3 text-ink font-medium">{t.order_reference || `#${t.id}`}</td>
+                <td className="p-3 text-ink">{t.driver_id ? `Driver ${t.driver_id}` : "Unassigned"}{t.order_type === "parcel" && <div className="text-xs text-text-muted">Parcel · {t.parcel_category?.replace(/_/g, " ")}</div>}</td>
                 <td className="p-3">
                   <div className="text-ink text-sm">{t.pickup_location}</div>
                   <div className="text-xs text-text-muted">{t.destination}</div>
                 </td>
                 <td className="p-3"><StatusBadge status={t.trip_status} /></td>
-                <td className="p-3 text-ink">${((t.fare_amount_cents ?? 0) / 100).toFixed(2)}</td>
+                <td className="p-3 text-ink">{t.order_type === "parcel" ? `KSh ${t.delivery_fee_ksh ?? 0}` : `$${((t.fare_amount_cents ?? 0) / 100).toFixed(2)}`}</td>
                 <td className="p-3 text-text-muted">{new Date(t.created_at).toLocaleDateString()}</td>
               </tr>
             )) : (
