@@ -24,6 +24,8 @@ Build the static site with `npm run build`. The Docker image serves it with Ngin
 docker build --build-arg VITE_API_BASE_URL=/api -t zest-driver-frontend .
 ```
 
+For an operator-managed, eight-node edge-cache template, see [`deploy/cdn/README.md`](./deploy/cdn/README.md). It caches versioned public assets and explicitly public media only; API/auth requests bypass cache.
+
 ## Checks
 
 ```bash

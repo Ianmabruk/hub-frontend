@@ -1,0 +1,24 @@
+services:
+  edge:
+    build:
+      context: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NGINX_ENVSUBST_FILTER: "^(CDN_DOMAIN|CDN_NODE_ID|SITE_ORIGIN_HOST|API_ORIGIN_HOST|PUBLIC_MEDIA_ORIGIN_HOST)$"
+    ports:
+      - "${CDN_HTTP_PORT:-80}:80"
+      - "${CDN_HTTPS_PORT:-443}:443"
+    volumes:
+      - edge_cache:/var/cache/nginx
+      - "${CDN_CERTS_DIR:-./certs}:/etc/nginx/certs:ro"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  edge_cache:

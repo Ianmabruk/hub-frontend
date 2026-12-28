@@ -4,5 +4,6 @@ coverage/
 .env
 .env.*
 !.env.example
+deploy/cdn/certs/
 *.log
 .DS_Store
