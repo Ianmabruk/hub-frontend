@@ -17,6 +17,8 @@ describe("API response handling", () => {
 
   it("normalizes a configured API prefix and defaults to the same-origin API", () => {
     expect(resolveApiBaseUrl(" https://api.example.com/api/ ")).toBe("https://api.example.com/api");
+    expect(resolveApiBaseUrl("api")).toBe("/api");
+    expect(resolveApiBaseUrl("api/")).toBe("/api");
     expect(resolveApiBaseUrl()).toBe("/api");
   });
 
