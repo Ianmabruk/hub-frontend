@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { Check, MapPinned, X } from "lucide-react";
 import { adminApi } from "@/admin/api/adminApi";
 import { StatusBadge } from "@/admin/components/MetricCard";
-import { mapsApi } from "@/api/settings";
 import { useAuth } from "@/hooks/useAuth";
 import { ParcelRouteMap, type ParcelMapPoint } from "@/customer/CustomerPages";
 import type { Driver, ParcelNegotiation, ParcelNegotiationEvent, Trip, User } from "@/types";
@@ -80,7 +79,6 @@ function AdminParcelCard({ parcel }: {
 }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const maps = useQuery({ queryKey: ["maps", "config"], queryFn: mapsApi.config, staleTime: 5 * 60 * 1000 });
   const order = parcel.order;
   const offer = parcel.negotiation.current_offer;
   const [amount, setAmount] = useState("");
@@ -157,15 +155,11 @@ function AdminParcelCard({ parcel }: {
         <p className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-text-muted"><MapPinned size={14} /> Google Maps driving route</p>
         <div className="h-[230px] overflow-hidden rounded-xl border border-border-subtle">
           <ParcelRouteMap
-            apiKey={maps.data?.google_maps_browser_api_key || ""}
             pickup={pickup}
             destination={destination}
             routePolyline={order.route_polyline}
-            activePin={null}
-            onMapPick={() => {}}
           />
         </div>
-        {maps.error && <p role="alert" className="mt-1 text-[10px] text-red-700">Map configuration could not be loaded.</p>}
       </div>
     </article>
   );

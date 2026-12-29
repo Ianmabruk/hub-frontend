@@ -18,7 +18,7 @@ Vite serves the frontend at `http://localhost:5173` and proxies `/api` requests 
 
 ## Production
 
-Build the static site with `npm run build`. The Netlify redirect proxies `/api/*` to the Flask API, so `VITE_API_BASE_URL` is not required for that deployment. Google Maps browser configuration is returned by the backend; do not put a server-side Google key in Netlify. The Docker image serves it with Nginx, proxies `/api` to the `backend` service, and falls back to `index.html` for client-side routes. For a standalone deployment, configure the web server to serve `dist/` with SPA history fallback and set `VITE_API_BASE_URL` at build time if the API is hosted elsewhere.
+Build the static site with `npm run build`. The Netlify redirect proxies `/api/*` to the Flask API, so `VITE_API_BASE_URL` is not required for that deployment. Google Places suggestions and map images are requested through the backend; the frontend receives no Google API key and does not load the Maps JavaScript SDK. The Docker image serves it with Nginx, proxies `/api` to the `backend` service, and falls back to `index.html` for client-side routes. For a standalone deployment, configure the web server to serve `dist/` with SPA history fallback and set `VITE_API_BASE_URL` at build time if the API is hosted elsewhere.
 
 ```bash
 docker build --build-arg VITE_API_BASE_URL=/api -t zest-driver-frontend .
@@ -35,4 +35,4 @@ npm run build
 npm test
 ```
 
-Private service credentials belong in the backend's `.env`, never in frontend environment variables or browser code. Browser-exposed values such as a Google Maps JavaScript API key must be restricted for their intended origins and APIs. See the backend README and `.env.example` for backend configuration.
+Private service credentials belong in the backend's `.env`, never in frontend environment variables or browser code. The backend uses one server-only Google API key for Places, Routes, Geocoding, and Static Maps requests. Interactive Google Maps controls are replaced with server-rendered static previews; place search, route quoting, and current-location lookup remain available through authenticated backend endpoints.

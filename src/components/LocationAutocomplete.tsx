@@ -1,14 +1,12 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { LoaderCircle, MapPin, X } from "lucide-react";
-import type { SelectedParcelLocation } from "@/api/customer";
-import { loadGoogleMaps } from "@/lib/googleMaps";
+import { customerApi, type PlaceSuggestion, type SelectedParcelLocation } from "@/api/customer";
 
 interface LocationAutocompleteProps {
   label: string;
   placeholder: string;
   value: SelectedParcelLocation;
   onChange: (location: SelectedParcelLocation) => void;
-  apiKey: string;
   onUseCurrent: () => void;
 }
 
@@ -17,14 +15,12 @@ export function LocationAutocomplete({
   placeholder,
   value,
   onChange,
-  apiKey,
   onUseCurrent,
 }: LocationAutocompleteProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const sessionToken = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
   const requestVersion = useRef(0);
   const listId = useId();
-  const [suggestions, setSuggestions] = useState<google.maps.places.AutocompleteSuggestion[]>([]);
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [isLoading, setIsLoading] = useState(false);
   const [isSelecting, setIsSelecting] = useState(false);
@@ -40,37 +36,15 @@ export function LocationAutocomplete({
     setHasNoResults(false);
     setMessage(null);
 
-    if (isConfirmed) {
+    if (isConfirmed || query.length < 3) {
       setIsLoading(false);
-      return;
-    }
-    if (query.length < 3) {
-      setIsLoading(false);
-      return;
-    }
-    if (!apiKey) {
-      setIsLoading(false);
-      setMessage("Location search is unavailable. Please contact support.");
       return;
     }
 
     setIsLoading(true);
     const timeout = window.setTimeout(() => {
-      void loadGoogleMaps(apiKey).then(async (maps) => {
-        const autocomplete = maps.places?.AutocompleteSuggestion;
-        if (!autocomplete) throw new Error("Places library unavailable.");
-
-        sessionToken.current ??= new maps.places.AutocompleteSessionToken();
-        const result = await autocomplete.fetchAutocompleteSuggestions({
-          input: query,
-          locationBias: { north: 5, south: -5, east: 42, west: 33 },
-          language: "en",
-          region: "KE",
-          sessionToken: sessionToken.current,
-        });
+      void customerApi.placesAutocomplete(query).then(({ suggestions: places }) => {
         if (requestVersion.current !== version) return;
-
-        const places = result.suggestions.filter((suggestion) => !!suggestion.placePrediction);
         setSuggestions(places);
         setHasNoResults(places.length === 0);
         setIsLoading(false);
@@ -86,11 +60,9 @@ export function LocationAutocomplete({
       window.clearTimeout(timeout);
       if (requestVersion.current === version) requestVersion.current += 1;
     };
-  }, [apiKey, isConfirmed, value.address]);
+  }, [isConfirmed, value.address]);
 
-  const selectSuggestion = async (suggestion: google.maps.places.AutocompleteSuggestion) => {
-    const prediction = suggestion.placePrediction;
-    if (!prediction || !apiKey) return;
+  const selectSuggestion = async (suggestion: PlaceSuggestion) => {
     const version = ++requestVersion.current;
     setSuggestions([]);
     setHasNoResults(false);
@@ -98,20 +70,15 @@ export function LocationAutocomplete({
     setMessage(null);
 
     try {
-      const place = prediction.toPlace();
-      await place.fetchFields({ fields: ["id", "displayName", "formattedAddress", "location"] });
+      const place = await customerApi.placeDetails(suggestion.place_id);
       if (requestVersion.current !== version) return;
-      if (!place.id || !place.location) {
-        throw new Error("Google Places returned an incomplete location.");
-      }
       onChange({
-        address: place.formattedAddress || prediction.text.toString(),
-        displayName: place.displayName || prediction.text.toString(),
-        placeId: place.id,
-        latitude: place.location.lat(),
-        longitude: place.location.lng(),
+        address: place.address,
+        displayName: place.display_name,
+        placeId: place.place_id,
+        latitude: place.latitude,
+        longitude: place.longitude,
       });
-      sessionToken.current = null;
     } catch {
       if (requestVersion.current === version) {
         setMessage("This location couldn’t be confirmed. Please choose another suggestion.");
@@ -191,26 +158,22 @@ export function LocationAutocomplete({
       </div>
       {suggestions.length > 0 && (
         <ul id={listId} role="listbox" aria-label={`${label} suggestions`} className="absolute left-0 right-0 top-[calc(100%+4px)] z-30 overflow-hidden rounded-xl border border-[#ECEEF2] bg-white shadow-[0_12px_30px_rgba(17,19,21,0.16)]">
-          {suggestions.map((suggestion, index) => {
-            const prediction = suggestion.placePrediction;
-            if (!prediction) return null;
-            return (
-              <li key={`${prediction.placeId}-${index}`}>
-                <button
-                  id={`${listId}-${index}`}
-                  type="button"
-                  role="option"
-                  aria-selected={activeIndex === index}
-                  onPointerDown={(event) => event.preventDefault()}
-                  onClick={() => void selectSuggestion(suggestion)}
-                  className={`flex min-h-11 w-full items-center gap-2 border-b border-[#F0F1F4] px-3 py-2 text-left text-[10px] text-[#414852] last:border-0 ${activeIndex === index ? "bg-[#FFF8E9]" : "hover:bg-[#FFF8E9]"}`}
-                >
-                  <MapPin size={13} className="shrink-0 text-[#A06C11]" />
-                  <span className="line-clamp-2">{prediction.text.toString()}</span>
-                </button>
-              </li>
-            );
-          })}
+          {suggestions.map((suggestion, index) => (
+            <li key={`${suggestion.place_id}-${index}`}>
+              <button
+                id={`${listId}-${index}`}
+                type="button"
+                role="option"
+                aria-selected={activeIndex === index}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => void selectSuggestion(suggestion)}
+                className={`flex min-h-11 w-full items-center gap-2 border-b border-[#F0F1F4] px-3 py-2 text-left text-[10px] text-[#414852] last:border-0 ${activeIndex === index ? "bg-[#FFF8E9]" : "hover:bg-[#FFF8E9]"}`}
+              >
+                <MapPin size={13} className="shrink-0 text-[#A06C11]" />
+                <span className="line-clamp-2">{suggestion.text}</span>
+              </button>
+            </li>
+          ))}
           <li aria-hidden="true" className="px-3 py-1.5 text-right text-[8px] font-medium text-[#9299A3]">Powered by Google</li>
         </ul>
       )}

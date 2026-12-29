@@ -20,6 +20,11 @@ export interface ResolvedParcelLocation {
   longitude: number;
 }
 
+export interface PlaceSuggestion {
+  place_id: string;
+  text: string;
+}
+
 export interface DeliveryQuote {
   pickup: ResolvedParcelLocation;
   destination: ResolvedParcelLocation;
@@ -52,6 +57,15 @@ export interface ParcelOrderInput {
 }
 
 export const customerApi = {
+  placesAutocomplete: (input: string) =>
+    apiJson<{ suggestions: PlaceSuggestion[] }>(`${API_BASE_URL}/v1/maps/places/autocomplete`, {
+      method: "POST",
+      body: JSON.stringify({ input }),
+    }),
+  placeDetails: (placeId: string) =>
+    apiJson<ResolvedParcelLocation>(
+      `${API_BASE_URL}/v1/maps/places/details/${encodeURIComponent(placeId)}`
+    ),
   quote: (route: Pick<ParcelOrderInput, "pickup_place_id" | "destination_place_id">) =>
     apiJson<DeliveryQuote>(`${BASE}/route-quotes`, {
     method: "POST",

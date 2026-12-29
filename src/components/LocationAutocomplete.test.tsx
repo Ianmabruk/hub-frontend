@@ -2,21 +2,18 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SelectedParcelLocation } from "@/api/customer";
+import type { PlaceSuggestion, ResolvedParcelLocation, SelectedParcelLocation } from "@/api/customer";
 
-const { fetchSuggestions } = vi.hoisted(() => ({
-  fetchSuggestions: vi.fn(),
+const { autocomplete, details } = vi.hoisted(() => ({
+  autocomplete: vi.fn(),
+  details: vi.fn(),
 }));
 
-vi.mock("@/lib/googleMaps", () => ({
-  loadGoogleMaps: vi.fn(async () => ({
-    places: {
-      AutocompleteSessionToken: class {},
-      AutocompleteSuggestion: {
-        fetchAutocompleteSuggestions: fetchSuggestions,
-      },
-    },
-  })),
+vi.mock("@/api/customer", () => ({
+  customerApi: {
+    placesAutocomplete: autocomplete,
+    placeDetails: details,
+  },
 }));
 
 import { LocationAutocomplete } from "@/components/LocationAutocomplete";
@@ -38,7 +35,6 @@ function ControlledAutocomplete({
         setValue(location);
         onChange(location);
       }}
-      apiKey="restricted-browser-key"
       onUseCurrent={vi.fn()}
     />
   );
@@ -46,55 +42,50 @@ function ControlledAutocomplete({
 
 afterEach(() => {
   cleanup();
-  fetchSuggestions.mockReset();
+  autocomplete.mockReset();
+  details.mockReset();
 });
 
-function prediction(displayText: string, placeId: string, coordinates: [number, number]) {
+function suggestion(text: string, placeId: string): PlaceSuggestion {
+  return { text, place_id: placeId };
+}
+
+function resolvedPlace(address: string, placeId: string): ResolvedParcelLocation {
   return {
-    placePrediction: {
-      placeId,
-      text: { toString: () => displayText },
-      toPlace: () => ({
-        id: placeId,
-        formattedAddress: displayText,
-        displayName: displayText,
-        location: {
-          lat: () => coordinates[0],
-          lng: () => coordinates[1],
-        },
-        fetchFields: vi.fn().mockResolvedValue(undefined),
-      }),
-    },
+    address,
+    display_name: address,
+    place_id: placeId,
+    latitude: -1.36,
+    longitude: 36.74,
   };
 }
 
 describe("LocationAutocomplete", () => {
-  it.each(["Nairobi", "Lang'ata", "Utawala", "Westlands"])(
-    "queries Google Places with the readable location %s",
+  it.each(["Nairobi", "Lang'ata", "Utawala", "Westlands", "Kilimani, Nairobi", "Nairobi CBD"])(
+    "queries the Flask Places endpoint with the readable location %s",
     async (query) => {
-      fetchSuggestions.mockResolvedValue({
-        suggestions: [prediction(`${query}, Kenya`, `place-${query}`, [-1.28, 36.82])],
+      autocomplete.mockResolvedValue({
+        suggestions: [suggestion(`${query}, Kenya`, `place-${query}`)],
       });
       render(<ControlledAutocomplete onChange={vi.fn()} />);
       fireEvent.change(screen.getByRole("combobox"), { target: { value: query } });
 
       expect(await screen.findByRole("option", { name: `${query}, Kenya` })).toBeTruthy();
-      expect(fetchSuggestions).toHaveBeenCalledWith(expect.objectContaining({ input: query }));
+      expect(autocomplete).toHaveBeenCalledWith(query);
     }
   );
 
-  it("shows readable Google predictions and resolves a selected place", async () => {
-    fetchSuggestions.mockResolvedValue({
-      suggestions: [prediction("Lang'ata, Nairobi, Kenya", "langata-id", [-1.36, 36.74])],
+  it("shows Flask suggestions and resolves the selected place through Flask", async () => {
+    autocomplete.mockResolvedValue({
+      suggestions: [suggestion("Lang'ata, Nairobi, Kenya", "langata-id")],
     });
+    details.mockResolvedValue(resolvedPlace("Lang'ata, Nairobi, Kenya", "langata-id"));
     const onChange = vi.fn();
 
     render(<ControlledAutocomplete onChange={onChange} />);
-
     const input = screen.getByRole("combobox", { name: "Pickup location" });
     fireEvent.change(input, { target: { value: "Lang'ata" } });
-    const option = await screen.findByRole("option", { name: "Lang'ata, Nairobi, Kenya" });
-    fireEvent.click(option);
+    fireEvent.click(await screen.findByRole("option", { name: "Lang'ata, Nairobi, Kenya" }));
 
     await waitFor(() => {
       expect(onChange).toHaveBeenLastCalledWith({
@@ -105,16 +96,12 @@ describe("LocationAutocomplete", () => {
         longitude: 36.74,
       });
     });
-    expect(fetchSuggestions).toHaveBeenCalledWith(expect.objectContaining({
-      input: "Lang'ata",
-      language: "en",
-      region: "KE",
-    }));
+    expect(details).toHaveBeenCalledWith("langata-id");
     expect(screen.queryByText(/-1\.36/)).toBeNull();
   });
 
   it("shows a clear no-results message and allows changing the query", async () => {
-    fetchSuggestions.mockResolvedValue({ suggestions: [] });
+    autocomplete.mockResolvedValue({ suggestions: [] });
     const onChange = vi.fn();
 
     render(<ControlledAutocomplete
@@ -143,9 +130,10 @@ describe("LocationAutocomplete", () => {
   });
 
   it("supports selecting a suggestion with the keyboard", async () => {
-    fetchSuggestions.mockResolvedValue({
-      suggestions: [prediction("Westlands, Nairobi, Kenya", "westlands-id", [-1.27, 36.81])],
+    autocomplete.mockResolvedValue({
+      suggestions: [suggestion("Westlands, Nairobi, Kenya", "westlands-id")],
     });
+    details.mockResolvedValue(resolvedPlace("Westlands, Nairobi, Kenya", "westlands-id"));
     const onChange = vi.fn();
     render(<ControlledAutocomplete onChange={onChange} />);
     const input = screen.getByRole("combobox");
@@ -159,13 +147,13 @@ describe("LocationAutocomplete", () => {
       address: "Westlands, Nairobi, Kenya",
       displayName: "Westlands, Nairobi, Kenya",
       placeId: "westlands-id",
-      latitude: -1.27,
-      longitude: 36.81,
+      latitude: -1.36,
+      longitude: 36.74,
     }));
   });
 
   it("surfaces Places failures instead of silently accepting typed text", async () => {
-    fetchSuggestions.mockRejectedValue(new Error("provider failure"));
+    autocomplete.mockRejectedValue(new Error("provider failure"));
 
     render(<ControlledAutocomplete
       initialValue={{ address: "Utawala", displayName: "", placeId: null, latitude: null, longitude: null }}
@@ -174,5 +162,21 @@ describe("LocationAutocomplete", () => {
 
     expect(await screen.findByText(/Google Places couldn’t search locations/)).toBeTruthy();
     expect(screen.queryByRole("option")).toBeNull();
+  });
+
+  it("does not accept an unconfirmed suggestion when place details fail", async () => {
+    autocomplete.mockResolvedValue({
+      suggestions: [suggestion("Utawala, Nairobi, Kenya", "utawala-id")],
+    });
+    details.mockRejectedValue(new Error("provider failure"));
+    const onChange = vi.fn();
+    render(<ControlledAutocomplete onChange={onChange} />);
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Utawala" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Utawala, Nairobi, Kenya" }));
+
+    expect(await screen.findByText(/This location couldn’t be confirmed/)).toBeTruthy();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalledWith(expect.objectContaining({ placeId: "utawala-id" }));
   });
 });

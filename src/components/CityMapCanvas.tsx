@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { MapPin } from "lucide-react";
 import { TaxiSprite } from "@/components/BrandIcons";
 import { mapsApi } from "@/api/settings";
-import { loadGoogleMaps } from "@/lib/googleMaps";
 
 interface CityMapCanvasProps {
   className?: string;
@@ -19,93 +17,31 @@ export function CityMapCanvas({
   surge = true,
   showTaxi = true,
 }: CityMapCanvasProps) {
-  const mapContainer = useRef<HTMLDivElement>(null);
-  const [mapReady, setMapReady] = useState(false);
-  const [mapLoadError, setMapLoadError] = useState(false);
-  const mapsConfig = useQuery({
-    queryKey: ["maps", "config"],
-    queryFn: mapsApi.config,
-    staleTime: 5 * 60 * 1000,
-    retry: 1,
-  });
-  const apiKey = mapsConfig.data?.google_maps_browser_api_key;
+  const [mapUrl, setMapUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!apiKey || !mapContainer.current) return;
-
     let cancelled = false;
-    let tilesLoaded = false;
-    let tilesListener: google.maps.MapsEventListener | undefined;
-    setMapReady(false);
-    setMapLoadError(false);
-
-    const timeout = window.setTimeout(() => {
-      if (!cancelled && !tilesLoaded) setMapLoadError(true);
-    }, 12000);
-
-    loadGoogleMaps(apiKey)
-      .then((maps) => {
-        if (cancelled || !mapContainer.current) return;
-        const map = new maps.Map(mapContainer.current, {
-          center: { lat: 40.7506, lng: -73.9935 },
-          zoom: 14,
-          mapId: mapsConfig.data?.google_maps_map_id || undefined,
-          disableDefaultUI: compact,
-          zoomControl: !compact,
-          mapTypeControl: false,
-          streetViewControl: false,
-          fullscreenControl: false,
-          clickableIcons: false,
-          styles: [
-            { featureType: "poi", stylers: [{ visibility: "off" }] },
-            { featureType: "landscape", elementType: "geometry", stylers: [{ color: "#F3F4F6" }] },
-            { featureType: "road", elementType: "geometry", stylers: [{ color: "#FFFFFF" }] },
-            { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#D1D5DB" }] },
-            { featureType: "water", elementType: "geometry", stylers: [{ color: "#E5EEF2" }] },
-          ],
-        });
-        tilesListener = maps.event.addListenerOnce(map, "tilesloaded", () => {
-          tilesLoaded = true;
-          window.clearTimeout(timeout);
-          if (!cancelled) setMapReady(true);
-        });
-      })
-      .catch(() => {
-        window.clearTimeout(timeout);
-        if (!cancelled) setMapLoadError(true);
-      });
-
+    let objectUrl: string | null = null;
+    void mapsApi.staticCityMap().then((image) => {
+      objectUrl = URL.createObjectURL(image);
+      if (cancelled) URL.revokeObjectURL(objectUrl);
+      else setMapUrl(objectUrl);
+    }).catch(() => {
+      if (!cancelled) setMapUrl(null);
+    });
     return () => {
       cancelled = true;
-      window.clearTimeout(timeout);
-      tilesListener?.remove();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [apiKey, compact, mapsConfig.data?.google_maps_map_id]);
-
-  const mapStatus = mapReady
-    ? "Google Maps"
-    : mapLoadError
-      ? "Google Maps unavailable"
-      : mapsConfig.isError
-        ? "Map configuration unavailable"
-        : apiKey
-          ? "Loading Google Maps"
-          : "Street map";
+  }, []);
 
   return (
     <div
       className={`relative isolate overflow-hidden bg-[#F3F4F6] ${className}`}
-      aria-label={mapReady ? "Google map" : "Offline illustrated city map"}
+      aria-label="Illustrated city map"
       role="region"
     >
-      <div
-        ref={mapContainer}
-        className={`absolute inset-0 transition-opacity ${mapReady ? "opacity-100" : "pointer-events-none opacity-0"}`}
-        aria-hidden={!mapReady}
-      />
-
-      {!mapReady && (
-        <svg
+      <svg
           viewBox="0 0 360 250"
           preserveAspectRatio="xMidYMid slice"
           className="absolute inset-0 h-full w-full"
@@ -147,7 +83,14 @@ export function CityMapCanvas({
             animate={{ strokeDashoffset: 0 }}
             transition={{ duration: 1.3, ease: [0.22, 1, 0.36, 1] }}
           />
-        </svg>
+      </svg>
+      {mapUrl && (
+        <img
+          src={mapUrl}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
       )}
 
       {surge && (
@@ -159,7 +102,7 @@ export function CityMapCanvas({
         />
       )}
 
-      {showTaxi && !mapReady && (
+      {showTaxi && (
         <motion.div
           className="absolute left-[13%] top-[61%] w-[66px] drop-shadow-[0_6px_7px_rgba(17,19,21,0.2)]"
           animate={{
@@ -176,14 +119,12 @@ export function CityMapCanvas({
 
       <div className={`pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-2 rounded-full border border-white/80 bg-white/90 px-3 py-1.5 shadow-[0_4px_14px_rgba(17,19,21,0.08)] backdrop-blur ${compact ? "text-[10px]" : "text-xs"}`}>
         <span className="h-2 w-2 rounded-full bg-[#F5A623]" />
-        <span className="font-semibold text-[#111315]">{mapStatus}</span>
+        <span className="font-semibold text-[#111315]">{mapUrl ? "Google Maps" : "Illustrated map"}</span>
       </div>
-      {!mapReady && (
-        <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex items-center gap-1.5 rounded-full bg-[#1C1F24] px-3 py-2 text-[10px] font-semibold text-white shadow-lg">
-          <MapPin size={12} className="text-[#F5A623]" />
-          <span>{mapLoadError ? "Using offline map" : mapsConfig.isError ? "Map configuration unavailable" : apiKey ? "Loading Google Maps" : "Offline map"}</span>
-        </div>
-      )}
+      <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex items-center gap-1.5 rounded-full bg-[#1C1F24] px-3 py-2 text-[10px] font-semibold text-white shadow-lg">
+        <MapPin size={12} className="text-[#F5A623]" />
+        <span>{mapUrl ? "Static map" : "Illustration"}</span>
+      </div>
     </div>
   );
 }
