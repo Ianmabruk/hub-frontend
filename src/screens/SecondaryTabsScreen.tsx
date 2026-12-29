@@ -117,7 +117,7 @@ function DrivePage() {
                     <span className="shrink-0 rounded-full bg-[#FFF3D9] px-3 py-1.5 text-[10px] font-extrabold text-[#111315]">KSh {trip.agreed_delivery_fee_ksh ?? trip.delivery_fee_ksh}</span>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[9px] text-[#737B86]">
-                    <span>{trip.distance_miles?.toFixed(2)} mi</span>
+                    <span>{trip.distance_miles?.toFixed(2)} road mi{trip.billable_miles != null ? ` · ${trip.billable_miles} billable` : ""}</span>
                     <span>{trip.parcel_category?.replace(/_/g, " ")}</span>
                     <span>{trip.parcel_weight_kg} kg</span>
                     {trip.is_fragile && <span className="font-semibold text-[#A06C11]">Fragile</span>}

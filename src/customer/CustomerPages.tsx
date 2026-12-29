@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
+import { divIcon, latLngBounds, type LatLngTuple } from "leaflet";
+import { MapContainer, Marker, Polyline, TileLayer, useMap } from "react-leaflet";
 import {
   ArrowLeft, ArrowRight, Box, Check, ChevronRight, FileText,
   MapPin, MapPinned, Package, Phone, ShieldCheck, Truck, UserRound, Weight, AlertCircle,
@@ -12,6 +14,7 @@ import { uploadsApi } from "@/api/uploads";
 import { DeliveryVehicleAnimation } from "@/components/DeliveryVehicleAnimation";
 import { LocationAutocomplete } from "@/components/LocationAutocomplete";
 import { useAuth } from "@/hooks/useAuth";
+import { decodeGooglePolyline } from "@/utils/googlePolyline";
 import type { ParcelNegotiation, Trip } from "@/types";
 
 export type ParcelMapPoint = { address: string; latitude: number | null; longitude: number | null };
@@ -61,7 +64,7 @@ export function CustomerHomePage() {
             <button type="button" onClick={() => navigate("/customer/send")} className="brand-btn mt-6 min-h-12">
               <Package size={17} /> Send a Parcel <ArrowRight size={16} />
             </button>
-            <p className="mt-3 text-[10px] text-white/45">KSh 100 per driving mile · No weight surcharge</p>
+            <p className="mt-3 text-[10px] text-white/45">KSh 100 per started driving mile · No weight surcharge</p>
           </div>
           <div aria-hidden="true" className="absolute -bottom-28 -right-20 h-80 w-80 rounded-full border border-white/10 bg-white/[0.03]">
             <div className="absolute inset-8 rounded-full border border-white/10" />
@@ -125,6 +128,7 @@ export function ParcelBookingPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
   const idempotencyKey = useRef<string | null>(null);
+  const lastAutoQuoteKey = useRef("");
   const selectedLocationIds = useRef({ pickup: pickup.placeId, destination: destination.placeId });
   selectedLocationIds.current = { pickup: pickup.placeId, destination: destination.placeId };
 
@@ -183,6 +187,20 @@ export function ParcelBookingPage() {
       }
     },
   });
+  const requestQuote = quoteMutation.mutate;
+  useEffect(() => {
+    if (!pickup.placeId || !destination.placeId) {
+      lastAutoQuoteKey.current = "";
+      return;
+    }
+    const key = `${pickup.placeId}\u0000${destination.placeId}`;
+    if (lastAutoQuoteKey.current === key) return;
+    lastAutoQuoteKey.current = key;
+    requestQuote({
+      pickupPlaceId: pickup.placeId,
+      destinationPlaceId: destination.placeId,
+    });
+  }, [pickup.placeId, destination.placeId, requestQuote]);
 
   const setLocation = useCallback((target: "pickup" | "destination", point: Point) => {
     if (target === "pickup") setPickup(point);
@@ -226,7 +244,8 @@ export function ParcelBookingPage() {
       setFormError("Choose both locations from the Google Places suggestions.");
       return;
     }
-    quoteMutation.mutate({
+    lastAutoQuoteKey.current = `${pickup.placeId}\u0000${destination.placeId}`;
+    requestQuote({
       pickupPlaceId: pickup.placeId,
       destinationPlaceId: destination.placeId,
     });
@@ -316,7 +335,7 @@ export function ParcelBookingPage() {
                   </div>
                   {geoError && <p role="alert" className="mt-2 text-[10px] text-red-700">{geoError}</p>}
                   <p className="mt-3 rounded-xl border border-[#F2D9A9] bg-[#FFFCF5] p-3 text-[10px] leading-5 text-[#78520E]">
-                    The route preview is static. Use the location search or current-position button to set each point.
+                    The interactive road map and server-verified route update automatically after both locations are selected.
                   </p>
                 </div>
               )}
@@ -391,8 +410,9 @@ export function ParcelBookingPage() {
                     {fragile && <p className="rounded-lg bg-[#FFF3D9] px-2.5 py-2 text-[10px] font-semibold text-[#78520E]">Fragile item · handle with care</p>}
                   </div>
                   <div className="mt-4 rounded-[18px] border border-[#ECEEF2] bg-white p-4">
-                    <div className="flex items-center justify-between text-[11px] text-[#737B86]"><span>Driving distance</span><span className="font-semibold text-[#111315]">{Number(quote.distance_miles).toFixed(2)} mi</span></div>
-                    <div className="mt-2 flex items-center justify-between text-[11px] text-[#737B86]"><span>Rate</span><span className="font-semibold text-[#111315]">KSh 100 / mile</span></div>
+                    <div className="flex items-center justify-between text-[11px] text-[#737B86]"><span>Actual road distance</span><span className="font-semibold text-[#111315]">{Number(quote.distance_miles).toFixed(2)} mi</span></div>
+                    <div className="mt-2 flex items-center justify-between text-[11px] text-[#737B86]"><span>Billable distance</span><span className="font-semibold text-[#111315]">{quote.billable_miles} {quote.billable_miles === 1 ? "mile" : "miles"}</span></div>
+                    <div className="mt-2 flex items-center justify-between text-[11px] text-[#737B86]"><span>Rate</span><span className="font-semibold text-[#111315]">KSh 100 / started mile</span></div>
                     <div className="my-3 border-t border-dashed border-[#ECEEF2]" />
                     <div className="flex items-center justify-between"><span className="text-xs font-bold text-[#111315]">Calculated price</span><span className="text-lg font-extrabold tracking-tight text-[#111315]">{formatKsh(quote.delivery_fee_ksh)}</span></div>
                     <p className="mt-1 text-[9px] text-[#9299A3]">About {formatDuration(quote.duration_seconds)} by road · No extra weight fee</p>
@@ -428,28 +448,24 @@ export function ParcelBookingPage() {
         <aside className="min-w-0 space-y-4">
           <section className="overflow-hidden rounded-[22px] border border-[#ECEEF2] bg-white p-2 shadow-[0_8px_24px_rgba(17,19,21,0.05)]">
             <div className="h-[280px] overflow-hidden rounded-[16px] sm:h-[360px] xl:h-[440px]">
-              <ParcelRouteMap
-                pickup={pickup}
-                destination={destination}
-                routePolyline={quote?.route_polyline || null}
-              />
+              <ParcelRouteMap pickup={pickup} destination={destination} routePolyline={quote?.route_polyline || null} />
             </div>
           </section>
           {quote ? (
             <section className="rounded-[20px] bg-[#1E2024] p-4 text-white shadow-[0_8px_22px_rgba(17,19,21,0.12)]">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-[10px] text-white/60">Current Google Maps route</p>
-                  <p className="mt-1 text-xl font-extrabold">{Number(quote.distance_miles).toFixed(2)} miles</p>
+                  <p className="text-[10px] text-white/60">Verified Google driving route</p>
+                  <p className="mt-1 text-xl font-extrabold">{Number(quote.distance_miles).toFixed(2)} road miles</p>
                 </div>
                 <span className="rounded-[13px] bg-[#F5A623] px-3 py-2 text-sm font-extrabold text-[#111315]">{formatKsh(quote.delivery_fee_ksh)}</span>
               </div>
-              <p className="mt-2 text-[10px] text-white/55">KSh 100 per mile · {formatDuration(quote.duration_seconds)} estimated drive</p>
+              <p className="mt-2 text-[10px] text-white/55">{quote.billable_miles} billable {quote.billable_miles === 1 ? "mile" : "miles"} · KSh 100 per started mile · {formatDuration(quote.duration_seconds)}</p>
             </section>
           ) : (
             <section className="rounded-[20px] border border-[#ECEEF2] bg-white p-4">
               <p className="text-xs font-bold text-[#111315]">Route and price</p>
-              <p className="mt-1 text-[10px] leading-4 text-[#737B86]">Select both confirmed locations, then calculate the actual driving route to see your delivery fee.</p>
+              <p className="mt-1 text-[10px] leading-4 text-[#737B86]">Select both confirmed locations to automatically calculate the actual driving route and delivery fee.</p>
             </section>
           )}
         </aside>
@@ -593,7 +609,11 @@ function TrackingDetail({ order, negotiation, driverName }: {
           <p className="text-[10px] text-white/55">Order reference</p>
           <p className="mt-1 text-lg font-extrabold">{order.order_reference || `#${order.id}`}</p>
           <span className="mt-3 inline-flex rounded-full bg-[#F5A623] px-3 py-1.5 text-[10px] font-bold capitalize text-[#111315]">{order.trip_status.replace(/_/g, " ")}</span>
-          <p className="mt-3 text-[10px] text-white/65">{order.distance_miles?.toFixed(2)} miles · calculated {formatKsh(order.original_delivery_fee_ksh ?? order.delivery_fee_ksh ?? 0)}</p>
+          <p className="mt-3 text-[10px] text-white/65">
+            {order.distance_miles?.toFixed(2)} road miles
+            {order.billable_miles != null ? ` · ${order.billable_miles} billable miles` : ""}
+            {" · calculated "}{formatKsh(order.original_delivery_fee_ksh ?? order.delivery_fee_ksh ?? 0)}
+          </p>
           {order.agreed_delivery_fee_ksh != null && <p className="mt-1 text-[10px] font-semibold text-white">Agreed delivery fee · {formatKsh(order.agreed_delivery_fee_ksh)}</p>}
         </div>
         {order.parcel_photo_url && <img src={order.parcel_photo_url} alt="Customer-provided parcel" className="max-h-60 w-full rounded-[18px] border border-[#ECEEF2] object-cover" />}
@@ -661,7 +681,7 @@ function CustomerNegotiationPanel({ order, negotiation }: {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-xs font-extrabold text-[#111315]">Price negotiation</h2>
-          <p className="mt-1 text-[10px] text-[#737B86]">Calculated at KSh 100 per driving mile · weight adds no fee.</p>
+          <p className="mt-1 text-[10px] text-[#737B86]">Calculated at KSh 100 per started driving mile · weight adds no fee.</p>
         </div>
         {order.confirmed_at && <span className="rounded-full bg-green-50 px-2.5 py-1 text-[9px] font-bold text-green-800">Agreed</span>}
       </div>
@@ -715,55 +735,82 @@ export function ParcelRouteMap({
   destination: ParcelMapPoint;
   routePolyline: string | null;
 }) {
-  const [mapUrl, setMapUrl] = useState<string | null>(null);
-  const [mapError, setMapError] = useState(false);
-  const hasPickup = pickup.latitude != null && pickup.longitude != null;
-  const hasDestination = destination.latitude != null && destination.longitude != null;
-
-  useEffect(() => {
-    let cancelled = false;
-    let objectUrl: string | null = null;
-    setMapUrl(null);
-    setMapError(false);
-    if (!hasPickup && !hasDestination) return;
-
-    void mapsApi.staticMap({
-      pickup: pickup.latitude != null && pickup.longitude != null
-        ? { latitude: pickup.latitude, longitude: pickup.longitude }
-        : null,
-      destination: destination.latitude != null && destination.longitude != null
-        ? { latitude: destination.latitude, longitude: destination.longitude }
-        : null,
-      routePolyline,
-    }).then((image) => {
-      objectUrl = URL.createObjectURL(image);
-      if (cancelled) URL.revokeObjectURL(objectUrl);
-      else setMapUrl(objectUrl);
-    }).catch(() => {
-      if (!cancelled) setMapError(true);
-    });
-
-    return () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [hasPickup, hasDestination, pickup.latitude, pickup.longitude, destination.latitude, destination.longitude, routePolyline]);
-
+  const pickupPosition = useMemo(
+    () => mapPosition(pickup),
+    [pickup.latitude, pickup.longitude],
+  );
+  const destinationPosition = useMemo(
+    () => mapPosition(destination),
+    [destination.latitude, destination.longitude],
+  );
+  const decodedRoute = useMemo(() => {
+    if (!routePolyline) return { points: [] as LatLngTuple[], invalid: false };
+    try {
+      return { points: decodeGooglePolyline(routePolyline), invalid: false };
+    } catch {
+      return { points: [] as LatLngTuple[], invalid: true };
+    }
+  }, [routePolyline]);
+  const fitPoints = useMemo(
+    () => [...decodedRoute.points, ...(pickupPosition ? [pickupPosition] : []), ...(destinationPosition ? [destinationPosition] : [])],
+    [decodedRoute.points, pickupPosition, destinationPosition],
+  );
+  const initialCenter: LatLngTuple = pickupPosition || destinationPosition || [-1.2864, 36.8172];
   return (
-    <div className="relative flex h-full w-full items-center justify-center bg-[#F3F4F6]">
-      {mapUrl ? (
-        <img src={mapUrl} alt="Google Maps route preview" className="h-full w-full object-cover" />
-      ) : (
-        <div className="px-5 text-center">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#A06C11] shadow-sm"><MapPinned size={20} /></span>
-          <p className="mt-3 text-xs font-bold text-[#414852]">{mapError ? "Route preview unavailable" : "Route map preview"}</p>
-          <p className="mt-1 max-w-xs text-[10px] leading-4 text-[#737B86]">
-            {mapError ? "Google Maps couldn’t load the preview. Your selected locations and route quote are unchanged." : "Choose confirmed locations to view a static Google Maps preview."}
-          </p>
-        </div>
+    <div className="relative h-full w-full bg-[#F3F4F6]">
+      <MapContainer center={initialCenter} zoom={12} scrollWheelZoom={false} className="h-full w-full">
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          maxZoom={19}
+        />
+        {pickupPosition && <Marker position={pickupPosition} icon={PICKUP_MARKER} title="Pickup location" />}
+        {destinationPosition && <Marker position={destinationPosition} icon={DESTINATION_MARKER} title="Delivery destination" />}
+        {decodedRoute.points.length > 1 && <Polyline positions={decodedRoute.points} pathOptions={{ color: "#F5A623", weight: 5, opacity: 0.9 }} />}
+        <FitRouteBounds points={fitPoints} />
+      </MapContainer>
+      <div className="pointer-events-none absolute left-3 top-3 z-[1000] rounded-full border border-white/80 bg-white/95 px-3 py-1.5 text-[10px] font-bold text-[#414852] shadow-sm">
+        {decodedRoute.points.length > 1 ? "Google driving route" : "Interactive street map"}
+      </div>
+      {decodedRoute.invalid && (
+        <p role="alert" className="absolute bottom-8 left-3 z-[1000] rounded-lg bg-white/95 px-3 py-2 text-[10px] text-red-700 shadow-sm">
+          Route geometry could not be displayed.
+        </p>
       )}
     </div>
   );
+}
+
+const PICKUP_MARKER = divIcon({
+  className: "",
+  html: '<div style="width:30px;height:30px;border:3px solid white;border-radius:50%;background:#F5A623;box-shadow:0 2px 8px #11131555;display:flex;align-items:center;justify-content:center;color:#111315;font-size:12px;font-weight:800">P</div>',
+  iconSize: [30, 30],
+  iconAnchor: [15, 15],
+});
+const DESTINATION_MARKER = divIcon({
+  className: "",
+  html: '<div style="width:30px;height:30px;border:3px solid white;border-radius:50%;background:#405789;box-shadow:0 2px 8px #11131555;display:flex;align-items:center;justify-content:center;color:white;font-size:12px;font-weight:800">D</div>',
+  iconSize: [30, 30],
+  iconAnchor: [15, 15],
+});
+
+function mapPosition(point: ParcelMapPoint): LatLngTuple | null {
+  const { latitude, longitude } = point;
+  if (
+    latitude == null || longitude == null
+    || !Number.isFinite(latitude) || !Number.isFinite(longitude)
+    || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180
+  ) return null;
+  return [latitude, longitude];
+}
+
+function FitRouteBounds({ points }: { points: LatLngTuple[] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (points.length === 1) map.setView(points[0], 14);
+    else if (points.length > 1) map.fitBounds(latLngBounds(points), { padding: [32, 32], maxZoom: 15 });
+  }, [map, points]);
+  return null;
 }
 
 function LocationField({
@@ -833,7 +880,7 @@ function OrderCard({ order }: { order: Trip }) {
           <p className="mt-2 truncate text-[10px] text-[#515965]"><span className="font-semibold">From:</span> {order.pickup_location}</p>
           <p className="mt-1 truncate text-[10px] text-[#737B86]"><span className="font-semibold">To:</span> {order.destination}</p>
           <div className="mt-3 flex items-center justify-between text-[9px] text-[#9299A3]">
-            <span>{formatDate(order.created_at)} · {order.distance_miles?.toFixed(2)} mi</span>
+            <span>{formatDate(order.created_at)} · {order.distance_miles?.toFixed(2)} road mi{order.billable_miles != null ? ` · ${order.billable_miles} billable` : ""}</span>
             <span className="font-extrabold text-[#111315]">{formatKsh(order.delivery_fee_ksh || 0)}</span>
           </div>
         </div>

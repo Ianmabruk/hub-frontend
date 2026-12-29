@@ -131,7 +131,11 @@ function AdminParcelCard({ parcel }: {
           <div><p className="text-text-muted">Destination</p><p className="font-medium text-ink">{order.destination}</p></div>
         </div>
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-text-muted">
-          <span>{order.distance_miles?.toFixed(2)} mi · {formatDuration(order.route_duration_seconds)}</span>
+          <span>
+            {order.distance_miles?.toFixed(2)} road mi
+            {order.billable_miles != null ? ` · ${order.billable_miles} billable mi` : ""}
+            {" · "}{formatDuration(order.route_duration_seconds)}
+          </span>
           <span>Calculated {formatKsh(order.original_delivery_fee_ksh ?? order.delivery_fee_ksh)}</span>
           {offer && <span>Current offer {formatKsh(offer.amount_ksh)}</span>}
           {order.agreed_delivery_fee_ksh != null && <span className="font-bold text-ink">Agreed {formatKsh(order.agreed_delivery_fee_ksh)}</span>}
@@ -152,7 +156,7 @@ function AdminParcelCard({ parcel }: {
         {mutation.error && <p role="alert" className="mt-2 text-[10px] text-red-700">{mutation.error.message}</p>}
       </div>
       <div className="min-w-0">
-        <p className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-text-muted"><MapPinned size={14} /> Google Maps driving route</p>
+        <p className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-text-muted"><MapPinned size={14} /> Verified Google driving route</p>
         <div className="h-[230px] overflow-hidden rounded-xl border border-border-subtle">
           <ParcelRouteMap
             pickup={pickup}

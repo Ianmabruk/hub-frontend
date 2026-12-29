@@ -30,6 +30,7 @@ export interface DeliveryQuote {
   destination: ResolvedParcelLocation;
   distance_meters: number;
   distance_miles: string;
+  billable_miles: number;
   rate_per_mile_ksh: string;
   delivery_fee_ksh: number;
   duration_seconds: number;

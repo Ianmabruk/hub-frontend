@@ -63,6 +63,7 @@ export interface Trip {
   fare_amount_cents: number;
   route_distance_meters: number | null;
   distance_miles: number | null;
+  billable_miles: number | null;
   rate_per_mile_ksh: number | null;
   delivery_fee_ksh: number | null;
   original_delivery_fee_ksh: number | null;

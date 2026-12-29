@@ -1,8 +1,6 @@
-import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { MapPin } from "lucide-react";
 import { TaxiSprite } from "@/components/BrandIcons";
-import { mapsApi } from "@/api/settings";
 
 interface CityMapCanvasProps {
   className?: string;
@@ -17,24 +15,6 @@ export function CityMapCanvas({
   surge = true,
   showTaxi = true,
 }: CityMapCanvasProps) {
-  const [mapUrl, setMapUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    let objectUrl: string | null = null;
-    void mapsApi.staticCityMap().then((image) => {
-      objectUrl = URL.createObjectURL(image);
-      if (cancelled) URL.revokeObjectURL(objectUrl);
-      else setMapUrl(objectUrl);
-    }).catch(() => {
-      if (!cancelled) setMapUrl(null);
-    });
-    return () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, []);
-
   return (
     <div
       className={`relative isolate overflow-hidden bg-[#F3F4F6] ${className}`}
@@ -84,15 +64,6 @@ export function CityMapCanvas({
             transition={{ duration: 1.3, ease: [0.22, 1, 0.36, 1] }}
           />
       </svg>
-      {mapUrl && (
-        <img
-          src={mapUrl}
-          alt=""
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-      )}
-
       {surge && (
         <motion.div
           className="pointer-events-none absolute inset-x-0 top-0 h-[48%] bg-[url('data:image/svg+xml,%3Csvg viewBox=%220 0 56 48%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cpath d=%22M14 1h14l13 23-13 23H14L1 24 14 1Z%22 fill=%22none%22 stroke=%22%23F5A623%22 stroke-opacity=%22.45%22/%3E%3C/svg%3E')] bg-[length:42px_36px]"
@@ -119,11 +90,11 @@ export function CityMapCanvas({
 
       <div className={`pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-2 rounded-full border border-white/80 bg-white/90 px-3 py-1.5 shadow-[0_4px_14px_rgba(17,19,21,0.08)] backdrop-blur ${compact ? "text-[10px]" : "text-xs"}`}>
         <span className="h-2 w-2 rounded-full bg-[#F5A623]" />
-        <span className="font-semibold text-[#111315]">{mapUrl ? "Google Maps" : "Illustrated map"}</span>
+        <span className="font-semibold text-[#111315]">Illustrated map</span>
       </div>
       <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex items-center gap-1.5 rounded-full bg-[#1C1F24] px-3 py-2 text-[10px] font-semibold text-white shadow-lg">
         <MapPin size={12} className="text-[#F5A623]" />
-        <span>{mapUrl ? "Static map" : "Illustration"}</span>
+        <span>Illustration</span>
       </div>
     </div>
   );
