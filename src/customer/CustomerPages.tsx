@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { divIcon, latLngBounds, type LatLngTuple } from "leaflet";
 import { MapContainer, Marker, Polyline, TileLayer, useMap } from "react-leaflet";
 import {
@@ -11,6 +11,7 @@ import {
 import { mapsApi } from "@/api/settings";
 import { customerApi, type DeliveryQuote, type ParcelOrderInput, type SelectedParcelLocation } from "@/api/customer";
 import { uploadsApi } from "@/api/uploads";
+import { DeliveryVanAnimation } from "@/components/DeliveryVanAnimation";
 import { DeliveryVehicleAnimation } from "@/components/DeliveryVehicleAnimation";
 import { LocationAutocomplete } from "@/components/LocationAutocomplete";
 import { useAuth } from "@/hooks/useAuth";
@@ -108,6 +109,7 @@ export function CustomerHomePage() {
 export function ParcelBookingPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const reduceMotion = useReducedMotion();
   const { user } = useAuth();
   const [step, setStep] = useState(0);
   const [pickup, setPickup] = useState<Point>(EMPTY_POINT);
@@ -127,6 +129,7 @@ export function ParcelBookingPage() {
   const [deliveryInstructions, setDeliveryInstructions] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
+  const [orderReceivedId, setOrderReceivedId] = useState<number | null>(null);
   const idempotencyKey = useRef<string | null>(null);
   const lastAutoQuoteKey = useRef("");
   const selectedLocationIds = useRef({ pickup: pickup.placeId, destination: destination.placeId });
@@ -175,9 +178,9 @@ export function ParcelBookingPage() {
       const photoUrl = photo ? (await uploadsApi.parcelPhoto(photo)).url : undefined;
       return customerApi.createOrder({ ...body, parcel_photo_url: photoUrl });
     },
-    onSuccess: async ({ order }) => {
-      await queryClient.invalidateQueries({ queryKey: ["customer", "orders"] });
-      navigate(`/customer/orders/${order.id}`);
+    onSuccess: ({ order }) => {
+      setOrderReceivedId(order.id);
+      void queryClient.invalidateQueries({ queryKey: ["customer", "orders"] });
     },
     onError: (error) => {
       setFormError(error.message);
@@ -187,6 +190,14 @@ export function ParcelBookingPage() {
       }
     },
   });
+  useEffect(() => {
+    if (orderReceivedId === null) return;
+    const timer = window.setTimeout(
+      () => navigate(`/customer/orders/${orderReceivedId}`),
+      reduceMotion ? 1000 : 2100
+    );
+    return () => window.clearTimeout(timer);
+  }, [navigate, orderReceivedId, reduceMotion]);
   const requestQuote = quoteMutation.mutate;
   useEffect(() => {
     if (!pickup.placeId || !destination.placeId) {
@@ -309,6 +320,23 @@ export function ParcelBookingPage() {
       proposed_price_ksh: Number(proposedPrice),
     }, photo: photoFile });
   };
+
+  if (orderReceivedId !== null) {
+    return (
+      <main className="fixed inset-0 z-[100] flex min-h-[100svh] items-center justify-center overflow-hidden bg-[#F4A62A] px-6 text-[#111315]">
+        <div className="w-full max-w-3xl">
+          <DeliveryVanAnimation confirmationText="Order received" />
+          <button
+            type="button"
+            onClick={() => navigate(`/customer/orders/${orderReceivedId}`)}
+            className="mx-auto mt-8 inline-flex min-h-12 items-center justify-center gap-2 rounded-[16px] bg-[#111315] px-6 text-sm font-bold text-white shadow-[0_12px_28px_rgba(17,19,21,0.2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+          >
+            View request <ArrowRight size={16} />
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <PageShell eyebrow="Parcel booking" title="Send a parcel" subtitle="Share the route and your offer. We’ll confirm an agreed price before assigning a driver.">

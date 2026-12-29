@@ -7,6 +7,12 @@
   animation: onlinePulse 2.2s ease-out infinite;
 }
 
+@media (max-height: 620px) {
+  .landing-van-placement {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

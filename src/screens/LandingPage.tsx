@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Package } from "lucide-react";
-import { TaxiSprite, ZestPinMark } from "@/components/BrandIcons";
+import { DeliveryVanAnimation } from "@/components/DeliveryVanAnimation";
+import { ZestPinMark } from "@/components/BrandIcons";
 
 export function LandingPage({ onGetStarted, onSendParcel }: { onGetStarted: () => void; onSendParcel: () => void }) {
   const reduceMotion = useReducedMotion();
@@ -53,22 +54,9 @@ export function LandingPage({ onGetStarted, onSendParcel }: { onGetStarted: () =
         </motion.p>
       </section>
 
-      {!reduceMotion && (
-        <motion.div
-          aria-hidden="true"
-          initial={{ x: "-18vw", opacity: 0, rotate: -3 }}
-          animate={{ x: ["-18vw", "3vw", "0vw"], opacity: [0, 1, 1], rotate: [-3, 0, 0] }}
-          transition={{ duration: 1.4, times: [0, 0.7, 1], ease: [0.22, 1, 0.36, 1], delay: 0.5 }}
-          className="absolute bottom-28 right-[16%] hidden w-24 drop-shadow-[0_12px_12px_rgba(17,19,21,0.16)] sm:block lg:right-[22%]"
-        >
-          <TaxiSprite className="h-auto w-full" />
-        </motion.div>
-      )}
-      {reduceMotion && (
-        <div aria-hidden="true" className="absolute bottom-28 right-[16%] hidden w-24 sm:block lg:right-[22%]">
-          <TaxiSprite className="h-auto w-full" />
-        </div>
-      )}
+      <div className="landing-van-placement absolute bottom-[10rem] left-0 right-0 sm:bottom-28">
+        <DeliveryVanAnimation />
+      </div>
 
       <motion.div
         initial={{ opacity: 0, y: reduceMotion ? 0 : 20 }}
