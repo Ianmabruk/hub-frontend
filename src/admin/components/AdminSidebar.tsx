@@ -26,7 +26,7 @@ export function AdminSidebar() {
               <path d="M16 2C10.477 2 6 6.477 6 12c0 1.328 0.261 2.59 0.735 3.695L6.2 18.8l2.8 2.8c1.105 0.475 2.367 0.735 3.695 0.735h0c5.523 0 10-4.477 10-10C26 6.477 21.523 2 16 2Z" fill="white" />
             </svg>
           </div>
-          <span className="font-bold text-ink text-sm">Zest Admin</span>
+          <span className="font-bold text-ink text-sm">Driver's Hub Admin</span>
         </div>
         <p className="text-xs text-text-muted mt-1">{user?.role.replace(/_/g, " ").toUpperCase()}</p>
       </div>

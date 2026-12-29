@@ -26,7 +26,7 @@ export default function App() {
   if (!hydrated && location.pathname !== "/") {
     return (
       <div className="flex min-h-[100svh] items-center justify-center bg-[#F4A62A]">
-        <div className="h-10 w-10 animate-pulse rounded-full bg-[#111315]/15" aria-label="Loading Zest Driver" />
+        <div className="h-10 w-10 animate-pulse rounded-full bg-[#111315]/15" aria-label="Loading Driver's Hub" />
       </div>
     );
   }
@@ -56,7 +56,7 @@ export default function App() {
     ? "/customer/send"
     : undefined;
   const driverPage = (page: ReactNode) => (
-    <ProtectedRoute requiredRole="driver">
+    <ProtectedRoute requiredRole="driver" requireApproved>
       <DriverLayout onLogout={logout}>{page}</DriverLayout>
     </ProtectedRoute>
   );
@@ -78,7 +78,7 @@ export default function App() {
                   path="/"
                   element={
                     <LandingPage
-                      onGetStarted={() => navigate("/auth")}
+                      onGetStarted={() => navigate("/driver/dashboard")}
                       onSendParcel={() => navigate(
                         accessToken && user?.role === "customer"
                           ? "/customer/send"
@@ -88,6 +88,10 @@ export default function App() {
                   }
                 />
                 <Route path="/auth" element={authPage(authQueryMode === "register" ? "register" : "login")} />
+                <Route path="/driver/login" element={authPage("login", "driver")} />
+                <Route path="/driver/register" element={authPage("register", "driver")} />
+                <Route path="/driver/dashboard" element={driverPage(<Navigate to="/home" replace />)} />
+                <Route path="/driver/verification" element={driverPage(<Navigate to="/account" replace />)} />
                 <Route path="/login" element={authPage("login")} />
                 <Route path="/signup" element={authPage("register")} />
                 <Route path="/customer/auth" element={authPage("login", "customer", customerAuthNext)} />

@@ -27,7 +27,7 @@ export function SecondaryTabsScreen({
   return (
     <main className="flex h-[100svh] min-h-[600px] flex-col overflow-hidden bg-[#F8F9FB]">
       <header className="px-5 pb-4 pt-5 md:px-8 md:pb-6 md:pt-8">
-        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A06C11]">Zest · Driver</p>
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A06C11]">Driver's Hub · Driver</p>
         <h1 className="mt-1 text-[23px] font-extrabold leading-tight tracking-[-0.04em] text-[#111315]">{title}</h1>
         <p className="mt-1 text-xs text-[#8E95A2]">{subtitle}</p>
       </header>

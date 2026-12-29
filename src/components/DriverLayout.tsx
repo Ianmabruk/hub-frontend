@@ -16,12 +16,12 @@ export function DriverLayout({ children, onLogout }: { children: ReactNode; onLo
     <div className="min-h-[100svh] bg-[#F8F9FB]">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-[#ECEEF2] bg-white lg:flex">
         <div className="border-b border-[#ECEEF2] px-6 py-6">
-          <Link to="/home" className="inline-flex items-center gap-3" aria-label="Zest Driver home">
+          <Link to="/home" className="inline-flex items-center gap-3" aria-label="Driver's Hub home">
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#F5A623]/20">
               <span className="h-4 w-4 rounded-full bg-[#F5A623]" />
             </span>
             <span>
-              <span className="block text-lg font-black leading-none tracking-[-0.06em] text-[#111315]">zest</span>
+              <span className="block text-lg font-black leading-none tracking-[-0.06em] text-[#111315]">DRIVER'S HUB</span>
               <span className="mt-1 block text-[9px] font-bold tracking-[0.3em] text-[#737B86]">DRIVER</span>
             </span>
           </Link>

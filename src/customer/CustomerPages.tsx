@@ -53,7 +53,7 @@ export function CustomerHomePage() {
   const firstName = user?.full_name?.trim().split(/\s+/)[0] || "there";
 
   return (
-    <PageShell eyebrow="Zest · Delivery" title={`Good to see you, ${firstName}`} subtitle="Send something across town, with the route and price confirmed up front.">
+    <PageShell eyebrow="Driver's Hub · Delivery" title={`Good to see you, ${firstName}`} subtitle="Send something across town, with the route and price confirmed up front.">
       <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
         <section className="relative overflow-hidden rounded-[24px] bg-[#1E2024] p-5 text-white shadow-[0_8px_24px_rgba(17,19,21,0.12)] sm:p-7 lg:col-span-7">
           <div className="relative z-10 max-w-lg">

@@ -4,11 +4,13 @@ import { useAuth } from "@/hooks/useAuth";
 export function ProtectedRoute({
   children,
   requiredRole,
+  requireApproved,
 }: {
   children: React.ReactNode;
   requiredRole?: "driver" | "customer";
+  requireApproved?: boolean;
 }) {
-  const { hydrated, accessToken, user } = useAuth();
+  const { hydrated, accessToken, user, driver } = useAuth();
 
   if (!hydrated) {
     return null;
@@ -23,6 +25,9 @@ export function ProtectedRoute({
         ? "/home"
         : "/admin/overview";
     return <Navigate to={destination} replace />;
+  }
+  if (requireApproved && (!driver || driver.verification_status !== "approved")) {
+    return <Navigate to="/driver/verification" replace />;
   }
   return <>{children}</>;
 }

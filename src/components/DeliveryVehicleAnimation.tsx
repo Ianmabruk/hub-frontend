@@ -23,7 +23,7 @@ export function DeliveryVehicleAnimation({
     setShouldPlay(false);
     let alreadyPlayed = false;
     try {
-      const key = `zest-delivery-confirmed-${bookingId}`;
+      const key = `drivers-hub-delivery-confirmed-${bookingId}`;
       alreadyPlayed = sessionStorage.getItem(key) === "played";
       if (!alreadyPlayed) sessionStorage.setItem(key, "played");
     } catch {
@@ -53,7 +53,7 @@ export function DeliveryVehicleAnimation({
             onAnimationComplete={() => setFinished(true)}
             className="w-fit"
           >
-            <svg width="158" height="72" viewBox="0 0 158 72" role="img" aria-label="Zest delivery van driving">
+            <svg width="158" height="72" viewBox="0 0 158 72" role="img" aria-label="Driver's Hub delivery van driving">
               <motion.g
                 animate={reduceMotion ? undefined : { y: [0, -1.5, 0, 1, 0] }}
                 transition={{ duration: 0.35, repeat: reduceMotion ? 0 : Infinity }}
@@ -63,7 +63,7 @@ export function DeliveryVehicleAnimation({
                 <path d="M109 36h15l11 11h-26V36Z" fill="#EAF4FF" stroke="#111315" strokeWidth="2" strokeLinejoin="round" />
                 <path d="M20 26h18v13H20z" fill="#111315" />
                 <path d="M43 26h18v13H43z" fill="#111315" />
-                <text x="66" y="36" fill="#111315" fontSize="8" fontWeight="800">ZEST</text>
+                <text x="66" y="36" fill="#111315" fontSize="6" fontWeight="800">DRIVER'S HUB</text>
                 {[37, 122].map((cx) => (
                   <motion.g
                     key={cx}

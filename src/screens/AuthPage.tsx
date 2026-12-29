@@ -4,7 +4,7 @@ import { Eye, EyeOff, LockKeyhole, Mail, Package, Phone, UserRound } from "lucid
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ZestPinMark } from "@/components/BrandIcons";
+import { DriversHubMark } from "@/components/BrandIcons";
 import { CityMapCanvas } from "@/components/CityMapCanvas";
 import { authApi } from "@/api/auth";
 import { useAuth } from "@/hooks/useAuth";
@@ -96,9 +96,9 @@ export function AuthPage({
       <section className="relative hidden min-h-[100svh] overflow-hidden bg-[#F4A62A] p-10 lg:flex lg:flex-col lg:justify-between xl:p-14">
         <div className="relative z-10 flex items-center gap-3">
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/40">
-            <ZestPinMark className="h-9 w-8" />
+            <DriversHubMark className="h-9 w-8" />
           </span>
-          <span className="text-xl font-black tracking-tight">zest <span className="ml-1 text-[10px] tracking-[0.3em]">{accountType === "customer" ? "DELIVERY" : "DRIVER"}</span></span>
+          <span className="text-xl font-black tracking-tight">DRIVER'S HUB <span className="ml-1 text-[10px] tracking-[0.3em]">{accountType === "customer" ? "DELIVERY" : "DRIVER"}</span></span>
         </div>
         <div className="relative z-10 max-w-2xl pb-12">
           <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#111315]/65">{accountType === "customer" ? "Your city. Your delivery." : "Your city. Your drive."}</p>
@@ -118,7 +118,7 @@ export function AuthPage({
             </div>
           )}
         </div>
-        <p className="relative z-10 text-[10px] font-medium tracking-wide text-[#111315]/55">{accountType === "customer" ? "Parcel delivery by Zest" : "Drive with Zest Driver"}</p>
+        <p className="relative z-10 text-[10px] font-medium tracking-wide text-[#111315]/55">{accountType === "customer" ? "Send parcels with Driver's Hub" : "Drive with Driver's Hub"}</p>
         <div aria-hidden="true" className="absolute -bottom-28 -right-20 h-[480px] w-[480px] rounded-full border border-[#111315]/10" />
       </section>
 
@@ -131,9 +131,9 @@ export function AuthPage({
           <header className="mb-8 flex items-center justify-between gap-3 lg:mb-10">
             <div className="flex items-center gap-2.5">
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F5A623]/15 lg:hidden">
-                <ZestPinMark className="h-7 w-6" />
+                <DriversHubMark className="h-7 w-6" />
               </span>
-              <span className="text-[11px] font-extrabold tracking-[0.18em] text-[#111315] lg:hidden">{accountType === "customer" ? "ZEST DELIVERY" : "ZEST DRIVER"}</span>
+              <span className="text-[11px] font-extrabold tracking-[0.18em] text-[#111315] lg:hidden">{accountType === "customer" ? "DRIVER'S HUB DELIVERY" : "DRIVER'S HUB"}</span>
             </div>
             <div className="flex rounded-full bg-[#F3F4F6] p-1">
               <ModeButton active={mode === "login"} onClick={() => { setMode("login"); setError(null); }}>
@@ -196,7 +196,7 @@ export function AuthPage({
           {notice && <p role="status" className="mt-4 rounded-xl border border-green-100 bg-green-50 px-3 py-2.5 text-xs font-medium text-green-700">{notice}</p>}
 
           <p className="mt-7 text-center text-xs text-[#737B86]">
-            {mode === "register" ? "Already have an account?" : accountType === "customer" ? "New to Zest delivery?" : "New to driving with Zest?"}{" "}
+            {mode === "register" ? "Already have an account?" : accountType === "customer" ? "New to Driver's Hub delivery?" : "New to driving with Driver's Hub?"}{" "}
             <button
               type="button"
               onClick={() => { setMode(mode === "register" ? "login" : "register"); setError(null); }}

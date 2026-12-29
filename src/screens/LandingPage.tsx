@@ -1,7 +1,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Package } from "lucide-react";
 import { DeliveryVanAnimation } from "@/components/DeliveryVanAnimation";
-import { ZestPinMark } from "@/components/BrandIcons";
+import { DriversHubMark } from "@/components/BrandIcons";
 
 export function LandingPage({ onGetStarted, onSendParcel }: { onGetStarted: () => void; onSendParcel: () => void }) {
   const reduceMotion = useReducedMotion();
@@ -24,7 +24,7 @@ export function LandingPage({ onGetStarted, onSendParcel }: { onGetStarted: () =
           className="relative"
         >
           <div className="absolute -inset-6 rounded-full bg-white/20 blur-2xl" aria-hidden="true" />
-          <ZestPinMark className="relative h-32 w-28 drop-shadow-[0_14px_16px_rgba(17,19,21,0.12)] sm:h-40 sm:w-36" />
+          <DriversHubMark className="relative h-32 w-28 drop-shadow-[0_14px_16px_rgba(17,19,21,0.12)] sm:h-40 sm:w-36" />
         </motion.div>
 
         <motion.div
@@ -33,7 +33,7 @@ export function LandingPage({ onGetStarted, onSendParcel }: { onGetStarted: () =
           transition={transition ?? { type: "spring", stiffness: 180, damping: 22, delay: 0.35 }}
           className="mt-6"
         >
-          <h1 className="text-[clamp(3.5rem,10vw,6.25rem)] font-black leading-[0.88] tracking-[-0.085em]">zest</h1>
+          <h1 className="text-[clamp(2.6rem,8vw,5.25rem)] font-black leading-[0.94] tracking-[-0.075em]">DRIVER'S HUB</h1>
           <motion.p
             initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -71,7 +71,7 @@ export function LandingPage({ onGetStarted, onSendParcel }: { onGetStarted: () =
           whileTap={{ scale: 0.975 }}
           className="inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-[16px] bg-[#111315] px-7 text-sm font-bold text-white shadow-[0_12px_28px_rgba(17,19,21,0.2)] transition-shadow hover:shadow-[0_16px_34px_rgba(17,19,21,0.24)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
         >
-          Get Started <ArrowRight size={17} />
+          DELIVER PARCEL <ArrowRight size={17} />
         </motion.button>
         <motion.button
           type="button"

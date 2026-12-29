@@ -1,11 +1,10 @@
-# Zest Driver
-
-The Zest Driver web application and admin dashboard, built with React, TypeScript, Vite, Tailwind CSS, and Framer Motion.
+# Driver's Hub
+The Driver's Hub web application and admin dashboard, built with React, TypeScript, Vite, Tailwind CSS, and Framer Motion.
 
 ## Requirements
 
 - Node.js 18+
-- The Zest Driver Flask API running locally at `http://localhost:5000` (or configure `VITE_API_BASE_URL`)
+- The Driver's Hub Flask API running locally at `http://localhost:5000` (or configure `VITE_API_BASE_URL`)
 
 ## Run locally
 
@@ -21,7 +20,7 @@ Vite serves the frontend at `http://localhost:5173` and proxies `/api` requests 
 Build the static site with `npm run build`. The Netlify redirect proxies `/api/*` to the Flask API, so `VITE_API_BASE_URL` is not required for that deployment. Google Places, route quotes, and current-location lookup go through the backend; the frontend receives no Google API key and does not load the Maps JavaScript SDK. Parcel route previews use Leaflet and OpenStreetMap tiles with visible attribution. The Docker image serves it with Nginx, proxies `/api` to the `backend` service, and falls back to `index.html` for client-side routes. For a standalone deployment, configure the web server to serve `dist/` with SPA history fallback and set `VITE_API_BASE_URL` at build time if the API is hosted elsewhere.
 
 ```bash
-docker build --build-arg VITE_API_BASE_URL=/api -t zest-driver-frontend .
+docker build --build-arg VITE_API_BASE_URL=/api -t drivers-hub-frontend .
 ```
 
 For an operator-managed, eight-node edge-cache template, see [`deploy/cdn/README.md`](./deploy/cdn/README.md). It caches versioned public assets and explicitly public media only; API/auth requests bypass cache.

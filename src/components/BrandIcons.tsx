@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 
 type IconProps = SVGProps<SVGSVGElement>;
 
-export function ZestPinMark({ className, ...props }: IconProps) {
+export function DriversHubMark({ className, ...props }: IconProps) {
   return (
     <svg
       viewBox="0 0 72 84"
