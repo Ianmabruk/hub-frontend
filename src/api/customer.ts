@@ -4,13 +4,25 @@ import type { ParcelNegotiation, Trip } from "@/types";
 
 const BASE = `${API_BASE_URL}/v1/customer`;
 
-export interface DeliveryLocation {
+export interface SelectedParcelLocation {
+  address: string;
+  displayName: string;
+  placeId: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface ResolvedParcelLocation {
+  place_id: string;
+  display_name: string;
   address: string;
   latitude: number;
   longitude: number;
 }
 
 export interface DeliveryQuote {
+  pickup: ResolvedParcelLocation;
+  destination: ResolvedParcelLocation;
   distance_meters: number;
   distance_miles: string;
   rate_per_mile_ksh: string;
@@ -21,12 +33,8 @@ export interface DeliveryQuote {
 }
 
 export interface ParcelOrderInput {
-  pickup_address: string;
-  pickup_latitude: number;
-  pickup_longitude: number;
-  destination_address: string;
-  destination_latitude: number;
-  destination_longitude: number;
+  pickup_place_id: string;
+  destination_place_id: string;
   quote_token: string;
   idempotency_key: string;
   parcel_category: string;
@@ -44,10 +52,8 @@ export interface ParcelOrderInput {
 }
 
 export const customerApi = {
-  quote: (route: Pick<ParcelOrderInput,
-    "pickup_address" | "pickup_latitude" | "pickup_longitude" |
-    "destination_address" | "destination_latitude" | "destination_longitude"
-  >) => apiJson<DeliveryQuote>(`${BASE}/route-quotes`, {
+  quote: (route: Pick<ParcelOrderInput, "pickup_place_id" | "destination_place_id">) =>
+    apiJson<DeliveryQuote>(`${BASE}/route-quotes`, {
     method: "POST",
     body: JSON.stringify(route),
   }),

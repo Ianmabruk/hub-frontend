@@ -3,23 +3,24 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowLeft, ArrowRight, Box, Check, ChevronRight, FileText, LocateFixed,
+  ArrowLeft, ArrowRight, Box, Check, ChevronRight, FileText,
   MapPin, MapPinned, Package, Phone, ShieldCheck, Truck, UserRound, Weight, AlertCircle,
 } from "lucide-react";
 import { mapsApi } from "@/api/settings";
-import { customerApi, type DeliveryQuote, type ParcelOrderInput } from "@/api/customer";
+import { customerApi, type DeliveryQuote, type ParcelOrderInput, type SelectedParcelLocation } from "@/api/customer";
 import { uploadsApi } from "@/api/uploads";
 import { loadGoogleMaps } from "@/lib/googleMaps";
 import { DeliveryVehicleAnimation } from "@/components/DeliveryVehicleAnimation";
+import { LocationAutocomplete } from "@/components/LocationAutocomplete";
 import { useAuth } from "@/hooks/useAuth";
 import type { ParcelNegotiation, Trip } from "@/types";
 
 export type ParcelMapPoint = { address: string; latitude: number | null; longitude: number | null };
 export type ParcelMapPinTarget = "pickup" | "destination" | null;
-type Point = ParcelMapPoint;
+type Point = SelectedParcelLocation;
 type PinTarget = ParcelMapPinTarget;
 
-const EMPTY_POINT: Point = { address: "", latitude: null, longitude: null };
+const EMPTY_POINT: Point = { address: "", displayName: "", placeId: null, latitude: null, longitude: null };
 const PARCEL_CATEGORIES = [
   { value: "documents", label: "Documents", detail: "Letters and envelopes", icon: FileText },
   { value: "small_package", label: "Small package", detail: "Compact everyday items", icon: Package },
@@ -128,31 +129,48 @@ export function ParcelBookingPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
   const idempotencyKey = useRef<string | null>(null);
+  const selectedLocationIds = useRef({ pickup: pickup.placeId, destination: destination.placeId });
+  selectedLocationIds.current = { pickup: pickup.placeId, destination: destination.placeId };
 
   const mapsConfig = useQuery({ queryKey: ["maps", "config"], queryFn: mapsApi.config, staleTime: 5 * 60 * 1000 });
   const apiKey = mapsConfig.data?.google_maps_browser_api_key || "";
   const quoteMutation = useMutation({
-    mutationFn: () => {
-      if (!pickup.address || pickup.latitude == null || pickup.longitude == null ||
-          !destination.address || destination.latitude == null || destination.longitude == null) {
-        throw new Error("Choose both locations from the suggestions or place a pin on the map.");
-      }
+    mutationFn: (places: { pickupPlaceId: string; destinationPlaceId: string }) => {
       return customerApi.quote({
-        pickup_address: pickup.address,
-        pickup_latitude: pickup.latitude,
-        pickup_longitude: pickup.longitude,
-        destination_address: destination.address,
-        destination_latitude: destination.latitude,
-        destination_longitude: destination.longitude,
+        pickup_place_id: places.pickupPlaceId,
+        destination_place_id: places.destinationPlaceId,
       });
     },
-    onSuccess: (newQuote) => {
+    onSuccess: (newQuote, places) => {
+      if (
+        selectedLocationIds.current.pickup !== places.pickupPlaceId
+        || selectedLocationIds.current.destination !== places.destinationPlaceId
+      ) return;
       setQuote(newQuote);
+      setPickup({
+        address: newQuote.pickup.address,
+        displayName: newQuote.pickup.display_name,
+        placeId: newQuote.pickup.place_id,
+        latitude: newQuote.pickup.latitude,
+        longitude: newQuote.pickup.longitude,
+      });
+      setDestination({
+        address: newQuote.destination.address,
+        displayName: newQuote.destination.display_name,
+        placeId: newQuote.destination.place_id,
+        latitude: newQuote.destination.latitude,
+        longitude: newQuote.destination.longitude,
+      });
       setProposedPrice(String(newQuote.delivery_fee_ksh));
       setFormError(null);
       setStep(1);
     },
-    onError: (error) => setFormError(error.message),
+    onError: (error, places) => {
+      if (
+        selectedLocationIds.current.pickup === places.pickupPlaceId
+        && selectedLocationIds.current.destination === places.destinationPlaceId
+      ) setFormError(error.message);
+    },
   });
   const orderMutation = useMutation({
     mutationFn: async ({ body, photo }: { body: ParcelOrderInput; photo: File | null }) => {
@@ -182,16 +200,40 @@ export function ParcelBookingPage() {
   const setDestinationLocation = useCallback((point: Point) => setLocation("destination", point), [setLocation]);
   const useCurrentLocation = (target: "pickup" | "destination") => {
     setGeoError(null);
+    if (!apiKey) {
+      setGeoError("Google Maps location services are unavailable. Please choose a location suggestion once they are restored.");
+      return;
+    }
     if (!navigator.geolocation) {
       setGeoError("Location access is not available in this browser.");
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => setLocation(target, {
-        address: "Current location",
-        latitude: coords.latitude,
-        longitude: coords.longitude,
-      }),
+      async ({ coords }) => {
+        try {
+          const maps = await loadGoogleMaps(apiKey);
+          const geocoder = new maps.Geocoder();
+          geocoder.geocode(
+            { location: { lat: coords.latitude, lng: coords.longitude } },
+            (results, status) => {
+              const result = status === "OK" ? results?.find((place) => place.place_id) : undefined;
+              if (!result?.place_id) {
+                setGeoError("Google Maps couldn’t identify this location. Search for an address instead.");
+                return;
+              }
+              setLocation(target, {
+                address: result.formatted_address || "Current location",
+                displayName: result.formatted_address || "Current location",
+                placeId: result.place_id,
+                latitude: coords.latitude,
+                longitude: coords.longitude,
+              });
+            }
+          );
+        } catch {
+          setGeoError("Google Maps couldn’t identify this location. Search for an address instead.");
+        }
+      },
       () => setGeoError("We couldn’t access your location. Allow location access or select a place on the map."),
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
     );
@@ -202,7 +244,17 @@ export function ParcelBookingPage() {
       setActivePin(null);
     }
   }, [setLocation]);
-  const quoteIsReady = !!apiKey && !mapsConfig.isError;
+  const calculateRoute = () => {
+    setFormError(null);
+    if (!pickup.placeId || !destination.placeId) {
+      setFormError("Choose both locations from the Google suggestions or place a pin on the map.");
+      return;
+    }
+    quoteMutation.mutate({
+      pickupPlaceId: pickup.placeId,
+      destinationPlaceId: destination.placeId,
+    });
+  };
 
   const validateParcel = () => {
     if (!category) return "Choose a parcel category.";
@@ -233,7 +285,8 @@ export function ParcelBookingPage() {
     const error = validateContacts() || validateParcel();
     if (error) return setFormError(error);
     if (!quote || pickup.latitude == null || pickup.longitude == null ||
-        destination.latitude == null || destination.longitude == null) {
+        destination.latitude == null || destination.longitude == null ||
+        !pickup.placeId || !destination.placeId) {
       setFormError("Recalculate the route before placing your order.");
       return;
     }
@@ -244,12 +297,8 @@ export function ParcelBookingPage() {
     if (!idempotencyKey.current) idempotencyKey.current = createRequestKey();
     setFormError(null);
     orderMutation.mutate({ body: {
-      pickup_address: pickup.address,
-      pickup_latitude: pickup.latitude,
-      pickup_longitude: pickup.longitude,
-      destination_address: destination.address,
-      destination_latitude: destination.latitude,
-      destination_longitude: destination.longitude,
+      pickup_place_id: pickup.placeId,
+      destination_place_id: destination.placeId,
       quote_token: quote.quote_token,
       idempotency_key: idempotencyKey.current,
       parcel_category: category,
@@ -286,8 +335,8 @@ export function ParcelBookingPage() {
                   <h2 className="text-base font-extrabold text-[#111315]">Where should we go?</h2>
                   <p className="mt-1 text-xs text-[#737B86]">Choose a suggested address or use the map to pin each location.</p>
                   <div className="mt-5 space-y-4">
-                    <LocationField label="Pickup location" icon="P" value={pickup} onChange={setPickupLocation} apiKey={apiKey} onUseCurrent={() => useCurrentLocation("pickup")} />
-                    <LocationField label="Delivery location" icon="D" value={destination} onChange={setDestinationLocation} apiKey={apiKey} onUseCurrent={() => useCurrentLocation("destination")} />
+                    <LocationField label="Pickup location" icon="P" placeholder="Enter pickup location (e.g. Nairobi, Lang'ata)" value={pickup} onChange={setPickupLocation} apiKey={apiKey} onUseCurrent={() => useCurrentLocation("pickup")} />
+                    <LocationField label="Delivery location" icon="D" placeholder="Enter delivery destination (e.g. Nakuru)" value={destination} onChange={setDestinationLocation} apiKey={apiKey} onUseCurrent={() => useCurrentLocation("destination")} />
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button type="button" onClick={() => setActivePin("pickup")} className={`outline-btn min-h-10 px-3 py-2 text-[10px] ${activePin === "pickup" ? "border-[#F5A623] bg-[#FFF6E5]" : ""}`}>Adjust pickup pin</button>
@@ -399,7 +448,7 @@ export function ParcelBookingPage() {
               <button type="button" onClick={() => { setFormError(null); setStep((current) => current - 1); }} className="outline-btn min-h-11 px-4 py-2.5 text-xs"><ArrowLeft size={14} /> Back</button>
             ) : <span />}
             {step === 0 ? (
-              <button type="button" onClick={() => { setFormError(null); quoteMutation.mutate(); }} disabled={!quoteIsReady || quoteMutation.isPending || pickup.latitude == null || destination.latitude == null} className="brand-btn min-h-11 px-4 py-2.5 text-xs">
+              <button type="button" onClick={calculateRoute} disabled={quoteMutation.isPending} className="brand-btn min-h-11 px-4 py-2.5 text-xs">
                 {quoteMutation.isPending ? "Calculating route…" : "Calculate route"} <ArrowRight size={14} />
               </button>
             ) : step < 3 ? (
@@ -702,8 +751,8 @@ export function ParcelRouteMap({
   onMapPick,
 }: {
   apiKey: string;
-  pickup: Point;
-  destination: Point;
+  pickup: ParcelMapPoint;
+  destination: ParcelMapPoint;
   routePolyline: string | null;
   activePin: PinTarget;
   onMapPick: (target: PinTarget, point: Point) => void;
@@ -775,10 +824,17 @@ export function ParcelRouteMap({
       const longitude = position.lng();
       const geocoder = new google.maps.Geocoder();
       geocoder.geocode({ location: position }, (results, status) => {
-        const address = status === "OK" && results?.[0]?.formatted_address
-          ? results[0].formatted_address
+        const result = status === "OK" ? results?.find((item) => item.place_id) : undefined;
+        const address = result?.formatted_address
+          ? result.formatted_address
           : `Pinned location (${latitude.toFixed(5)}, ${longitude.toFixed(5)})`;
-        onMapPick(activePin, { address, latitude, longitude });
+        onMapPick(activePin, {
+          address,
+          displayName: result?.formatted_address || address,
+          placeId: result?.place_id || null,
+          latitude,
+          longitude,
+        });
       });
     });
     return () => listener.remove();
@@ -808,6 +864,7 @@ export function ParcelRouteMap({
 function LocationField({
   label,
   icon,
+  placeholder,
   value,
   onChange,
   apiKey,
@@ -815,109 +872,26 @@ function LocationField({
 }: {
   label: string;
   icon: string;
+  placeholder: string;
   value: Point;
   onChange: (point: Point) => void;
   apiKey: string;
   onUseCurrent: () => void;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [placesUnavailable, setPlacesUnavailable] = useState(false);
-  const [suggestions, setSuggestions] = useState<google.maps.places.AutocompleteSuggestion[]>([]);
-  const sessionToken = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
-  const isConfirmed = value.latitude != null && value.longitude != null;
-  useEffect(() => {
-    const query = value.address.trim();
-    if (!apiKey || query.length < 3 || isConfirmed) {
-      setSuggestions([]);
-      return;
-    }
-    let cancelled = false;
-    const timeout = window.setTimeout(() => {
-      loadGoogleMaps(apiKey).then(async (maps) => {
-        if (cancelled || !maps.places?.AutocompleteSuggestion) return;
-        sessionToken.current ??= new maps.places.AutocompleteSessionToken();
-        const result = await maps.places.AutocompleteSuggestion.fetchAutocompleteSuggestions({
-          input: query,
-          includedRegionCodes: ["ke"],
-          language: "en",
-          sessionToken: sessionToken.current,
-        });
-        if (!cancelled) {
-          setSuggestions(result.suggestions.filter((suggestion) => !!suggestion.placePrediction));
-          setPlacesUnavailable(false);
-        }
-      }).catch(() => {
-        if (!cancelled) {
-          setSuggestions([]);
-          setPlacesUnavailable(true);
-        }
-      });
-    }, 300);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeout);
-    };
-  }, [apiKey, isConfirmed, onChange, value.address]);
-
-  const selectSuggestion = async (suggestion: google.maps.places.AutocompleteSuggestion) => {
-    const prediction = suggestion.placePrediction;
-    if (!prediction) return;
-    try {
-      const { place } = await prediction.toPlace().fetchFields({ fields: ["formattedAddress", "location"] });
-      if (!place.location) {
-        setPlacesUnavailable(true);
-        return;
-      }
-      onChange({
-        address: place.formattedAddress || prediction.text.toString(),
-        latitude: place.location.lat(),
-        longitude: place.location.lng(),
-      });
-      sessionToken.current = null;
-      setSuggestions([]);
-      setPlacesUnavailable(false);
-    } catch {
-      setPlacesUnavailable(true);
-    }
-  };
   return (
     <div className="relative">
       <label className="mb-1.5 block text-[10px] font-semibold text-[#515965]">{label}</label>
       <div className="flex gap-2">
         <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] text-xs font-extrabold ${icon === "P" ? "bg-[#FFF3D9] text-[#8A5E12]" : "bg-[#EEF3FF] text-[#405789]"}`}>{icon}</span>
-        <input
-          ref={inputRef}
-          value={value.address}
-          onChange={(event) => onChange({ address: event.target.value, latitude: null, longitude: null })}
-          className="input-field min-w-0"
-          placeholder={apiKey ? "Search address or place" : "Use the map pin or current location"}
-          autoComplete="off"
-          aria-label={label}
+        <LocationAutocomplete
+          label={label}
+          placeholder={placeholder}
+          value={value}
+          onChange={onChange}
+          apiKey={apiKey}
+          onUseCurrent={onUseCurrent}
         />
-        <button type="button" onClick={onUseCurrent} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] border border-[#ECEEF2] text-[#68707C] transition hover:bg-[#F8F9FB]" aria-label={`Use current location for ${label.toLowerCase()}`} title="Use current location">
-          <LocateFixed size={17} />
-        </button>
       </div>
-      {suggestions.length > 0 && (
-        <ul role="listbox" aria-label={`${label} suggestions`} className="absolute left-[58px] right-[52px] top-[calc(100%-1px)] z-30 overflow-hidden rounded-xl border border-[#ECEEF2] bg-white shadow-[0_12px_30px_rgba(17,19,21,0.16)]">
-          {suggestions.map((suggestion, index) => {
-            const prediction = suggestion.placePrediction;
-            if (!prediction) return null;
-            return (
-              <li key={`${prediction.placeId}-${index}`}>
-                <button type="button" role="option" onMouseDown={(event) => event.preventDefault()} onClick={() => void selectSuggestion(suggestion)} className="flex min-h-11 w-full items-center gap-2 border-b border-[#F0F1F4] px-3 py-2 text-left text-[10px] text-[#414852] last:border-0 hover:bg-[#FFF8E9]">
-                  <MapPin size={13} className="shrink-0 text-[#A06C11]" />
-                  <span className="line-clamp-2">{prediction.text.toString()}</span>
-                </button>
-              </li>
-            );
-          })}
-          <li aria-hidden="true" className="px-3 py-1.5 text-right text-[8px] font-medium text-[#9299A3]">Powered by Google</li>
-        </ul>
-      )}
-      <p className={`mt-1.5 text-[9px] ${isConfirmed ? "font-semibold text-[#16803C]" : "text-[#9299A3]"}`}>
-        {isConfirmed ? `Location confirmed · ${value.latitude?.toFixed(5)}, ${value.longitude?.toFixed(5)}` : placesUnavailable ? "Select a map pin or allow Google Places access." : "Choose a suggestion to confirm the exact point."}
-      </p>
     </div>
   );
 }
