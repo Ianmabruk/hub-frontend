@@ -1,10 +1,14 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowDownToLine, ArrowRight, Bell, Check, LogOut, MapPin, Save, Wallet } from "lucide-react";
+import { AlertCircle, ArrowDownToLine, ArrowRight, Bell, Check, LogOut, MapPin, Package, Save, Wallet } from "lucide-react";
 import { CityMapCanvas } from "@/components/CityMapCanvas";
 import { EarningsBarChart } from "@/components/EarningsBarChart";
+import { VehicleBayStage } from "@/components/shipment/VehicleBayStage";
+import { resolveVehicleType, VEHICLES } from "@/config/vehicles";
 import { driverApi } from "@/api/driver";
 import { formatMoney, type Notification, type Trip } from "@/types";
+import { computeBayLayout } from "@/utils/packParcels";
+import { createShipmentState } from "@/utils/shipmentState";
 
 type DriverTab = "drive" | "earnings" | "inbox" | "account";
 
@@ -46,7 +50,20 @@ function DrivePage() {
   const dashboard = useQuery({ queryKey: ["driver", "dashboard"], queryFn: () => driverApi.dashboard() });
   const status = dashboard.data?.driver.availability_status || "offline";
   const online = status === "online";
-  const trips = useQuery({ queryKey: ["driver", "trips", "history"], queryFn: () => driverApi.tripHistory({ per_page: 10 }) });
+  const trips = useQuery({
+    queryKey: ["driver", "trips", "history"],
+    queryFn: () => driverApi.tripHistory({ per_page: 10 }),
+    refetchInterval: 15000,
+  });
+  const activeTrips = (trips.data?.items || []).filter((trip) =>
+    trip.order_type === "parcel" && !["completed", "delivered", "cancelled"].includes(trip.trip_status)
+  );
+  const activeTrip = activeTrips[0];
+  const vehicleType = resolveVehicleType(dashboard.data?.driver.vehicle_category);
+  const activeShipment = activeTrip ? createShipmentState(activeTrip, vehicleType) : null;
+  const activeBayLayout = activeShipment
+    ? computeBayLayout(vehicleType, activeShipment.parcels, VEHICLES[vehicleType].bayBounds)
+    : null;
   const availableTrips = useQuery({
     queryKey: ["driver", "available-trips"],
     queryFn: () => driverApi.availableTrips({ per_page: 20 }),
@@ -62,7 +79,17 @@ function DrivePage() {
     },
   });
   const updateTripStatus = useMutation({
-    mutationFn: ({ tripId, status }: { tripId: number; status: Trip["trip_status"] }) => driverApi.updateTripStatus(tripId, status),
+    mutationFn: async ({ tripId, status, confirmLoadAndStart }: {
+      tripId: number;
+      status: Trip["trip_status"];
+      confirmLoadAndStart?: boolean;
+    }) => {
+      if (confirmLoadAndStart) {
+        await driverApi.updateTripStatus(tripId, "picked_up");
+        return driverApi.updateTripStatus(tripId, "in_transit");
+      }
+      return driverApi.updateTripStatus(tripId, status);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["driver", "trips"] });
       await queryClient.invalidateQueries({ queryKey: ["driver", "dashboard"] });
@@ -78,6 +105,117 @@ function DrivePage() {
         <div className="h-[260px] overflow-hidden rounded-[16px] md:h-[420px]">
           <CityMapCanvas className="h-full w-full" />
         </div>
+      </section>
+
+      <section className="lg:col-span-12">
+        <div className={`mb-3 flex flex-wrap items-center justify-between gap-3 rounded-[20px] border p-4 ${
+          activeTrip ? "border-[#F2D9A9] bg-[#FFFCF5]" : "border-[#ECEEF2] bg-white"
+        }`}>
+          <div className="flex items-center gap-3">
+            <span className={`flex h-10 w-10 items-center justify-center rounded-[13px] ${
+              activeTrip ? "bg-[#F5A623] text-[#111315]" : "bg-[#F3F4F6] text-[#737B86]"
+            }`}>
+              <Package size={18} />
+            </span>
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#8E95A2]">Assignment</p>
+              <h2 className="mt-0.5 text-sm font-extrabold text-[#111315]">
+                {trips.isLoading ? "Checking your assignment…" : activeTrip ? "Taking a delivery" : "Standby"}
+              </h2>
+              <p className="mt-0.5 text-[10px] text-[#737B86]">
+                {activeTrip ? `Order ${activeTrip.order_reference || `#${activeTrip.id}`}` : "No active parcel delivery"}
+              </p>
+            </div>
+          </div>
+          <span className={`rounded-full px-3 py-1.5 text-[9px] font-bold ${
+            activeTrip ? "bg-[#FFF3D9] text-[#8A5E12]" : "bg-[#F3F4F6] text-[#737B86]"
+          }`}>
+            {activeTrip ? activeTrip.trip_status.replace(/_/g, " ") : "Available"}
+          </span>
+        </div>
+        {trips.isLoading ? <LoadingCard /> : trips.error ? <ErrorBanner message={trips.error.message} /> : activeTrip && activeShipment ? (
+          <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)]">
+            <VehicleBayStage
+              shipment={activeShipment}
+              mode="driver-loading"
+              vehicleType={vehicleType}
+              onRetryRoute={() => trips.refetch()}
+            />
+            <aside className="min-w-0 rounded-[20px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)]">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#8E95A2]">Manifest</p>
+                  <h3 className="mt-1 truncate text-sm font-extrabold text-[#111315]">{activeTrip.order_reference || `Delivery #${activeTrip.id}`}</h3>
+                </div>
+                <span className="rounded-full bg-[#F3F4F6] px-2.5 py-1 text-[9px] font-bold capitalize text-[#515965]">
+                  {activeTrip.trip_status.replace(/_/g, " ")}
+                </span>
+              </div>
+              <div className="mt-4 space-y-2">
+                {activeBayLayout?.placedParcels.map((parcel) => (
+                  <div key={parcel.id} className="flex items-center justify-between gap-3 rounded-[13px] bg-[#F8F9FB] px-3 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${parcel.loaded ? "bg-[#F5A623]" : "bg-[#CBD2D9]"}`} />
+                      <span className="truncate text-[10px] font-semibold capitalize text-[#414852]">{parcel.label}</span>
+                    </div>
+                    <span className="shrink-0 text-[9px] tabular-nums text-[#737B86]">{parcel.weightKg} kg</span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2 border-t border-[#ECEEF2] pt-3">
+                <div>
+                  <p className="text-[9px] text-[#9299A3]">Pickup</p>
+                  <p className="mt-1 truncate text-[10px] font-semibold text-[#414852]" title={activeTrip.pickup_location}>{activeTrip.pickup_location}</p>
+                </div>
+                <div>
+                  <p className="text-[9px] text-[#9299A3]">Destination</p>
+                  <p className="mt-1 truncate text-[10px] font-semibold text-[#414852]" title={activeTrip.destination}>{activeTrip.destination}</p>
+                </div>
+              </div>
+              {activeBayLayout?.overflowWarning && (
+                <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-[10px] font-semibold text-red-700">
+                  This parcel exceeds the selected vehicle’s capacity.
+                </p>
+              )}
+              {(() => {
+                const action = nextTripStatus(activeTrip.trip_status, activeTrip.negotiation_status);
+                if (!action) return null;
+                const confirmLoadAndStart = activeTrip.trip_status === "pickup_in_progress";
+                return (
+                  <button
+                    type="button"
+                    onClick={() => updateTripStatus.mutate({
+                      tripId: activeTrip.id,
+                      status: action.status,
+                      confirmLoadAndStart,
+                    })}
+                    disabled={updateTripStatus.isPending}
+                    className="brand-btn mt-4 min-h-11 w-full py-2.5 text-[10px]"
+                  >
+                    {updateTripStatus.isPending && updateTripStatus.variables?.tripId === activeTrip.id
+                      ? "Updating delivery…"
+                      : confirmLoadAndStart
+                        ? "Confirm Loaded & Start Trip"
+                        : action.label}
+                    <ArrowRight size={14} />
+                  </button>
+                );
+              })()}
+              {updateTripStatus.error && <p role="alert" className="mt-2 text-[10px] text-red-700">{updateTripStatus.error.message}</p>}
+            </aside>
+          </div>
+        ) : (
+          <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(240px,0.65fr)]">
+            <VehicleBayStage shipment={null} mode="driver-loading" vehicleType={vehicleType} />
+            <div className="flex flex-col justify-center rounded-[20px] border border-dashed border-[#D8DCE1] bg-white p-5">
+              <p className="text-sm font-extrabold text-[#111315]">Your vehicle is ready</p>
+              <p className="mt-1 text-[11px] leading-5 text-[#737B86]">
+                Accept a delivery request to see its route, manifest, live distance, and loading progress here.
+              </p>
+              <p className="mt-4 text-[9px] font-semibold text-[#9299A3]">Parked · {vehicleType.replace("motorbike", "motorbike")}</p>
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="flex items-center justify-between gap-3 rounded-[20px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)] lg:col-span-4">
@@ -140,42 +278,6 @@ function DrivePage() {
           )}
         </section>
       )}
-
-      <section className="lg:col-span-12">
-        <SectionHeading title="Active deliveries" subtitle="Update the parcel status as it moves through the existing trip lifecycle" />
-        {trips.isLoading ? <LoadingCard /> : trips.error ? <ErrorBanner message={trips.error.message} /> : (
-          <div className="space-y-2">
-            {(trips.data?.items || []).filter((trip) => trip.order_type === "parcel" && !["completed", "delivered", "cancelled"].includes(trip.trip_status)).map((trip) => (
-              <article key={trip.id} className="rounded-[18px] border border-[#ECEEF2] bg-white p-3.5 shadow-[0_4px_15px_rgba(17,19,21,0.035)]">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-[9px] font-bold uppercase tracking-wide text-[#A06C11]">{trip.order_reference}</p>
-                    <p className="mt-1 truncate text-xs font-bold text-[#111315]">{trip.pickup_location}</p>
-                    <p className="mt-1 truncate text-[10px] text-[#737B86]">To {trip.destination}</p>
-                    <p className="mt-2 text-[9px] text-[#515965]">{trip.recipient_name} · {trip.recipient_phone}</p>
-                    {trip.parcel_photo_url && <img src={trip.parcel_photo_url} alt="Parcel photo" className="mt-2 max-h-24 rounded-lg object-cover" />}
-                  </div>
-                  <span className="shrink-0 rounded-full bg-[#F3F4F6] px-2.5 py-1 text-[9px] font-semibold capitalize text-[#515965]">{trip.trip_status.replace(/_/g, " ")}</span>
-                </div>
-                {nextTripStatus(trip.trip_status, trip.negotiation_status) && (
-                  <button
-                    type="button"
-                    onClick={() => updateTripStatus.mutate({ tripId: trip.id, status: nextTripStatus(trip.trip_status, trip.negotiation_status)!.status })}
-                    disabled={updateTripStatus.isPending}
-                    className="brand-btn mt-3 min-h-10 w-full py-2 text-[10px]"
-                  >
-                    {updateTripStatus.isPending && updateTripStatus.variables?.tripId === trip.id ? "Updating…" : nextTripStatus(trip.trip_status, trip.negotiation_status)!.label}
-                  </button>
-                )}
-              </article>
-            ))}
-            {!(trips.data?.items || []).some((trip) => trip.order_type === "parcel" && !["completed", "delivered", "cancelled"].includes(trip.trip_status)) && (
-              <EmptyCard icon={<MapPin size={18} />} title="No active deliveries" message="Accepted parcel deliveries will appear here." />
-            )}
-          </div>
-        )}
-        {updateTripStatus.error && <ErrorBanner message={updateTripStatus.error.message} />}
-      </section>
 
       <section className="lg:col-span-12">
         <SectionHeading title="Recent trips" subtitle="Your latest activity" />

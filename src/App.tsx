@@ -3,12 +3,14 @@ import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { DriverLayout } from "@/components/DriverLayout";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 import { LandingPage } from "@/screens/LandingPage";
 import { useAuth } from "@/hooks/useAuth";
 
 const AuthPage = lazy(() => import("@/screens/AuthPage").then((module) => ({ default: module.AuthPage })));
 const HomeDashboardScreen = lazy(() => import("@/screens/HomeDashboardScreen").then((module) => ({ default: module.HomeDashboardScreen })));
 const SecondaryTabsScreen = lazy(() => import("@/screens/SecondaryTabsScreen").then((module) => ({ default: module.SecondaryTabsScreen })));
+const DriverVerificationScreen = lazy(() => import("@/screens/DriverVerificationScreen").then((module) => ({ default: module.DriverVerificationScreen })));
 const AdminApp = lazy(() => import("@/admin/AdminApp").then((module) => ({ default: module.AdminApp })));
 const CustomerLayout = lazy(() => import("@/customer/CustomerLayout").then((module) => ({ default: module.CustomerLayout })));
 const CustomerHomePage = lazy(() => import("@/customer/CustomerPages").then((module) => ({ default: module.CustomerHomePage })));
@@ -72,8 +74,9 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
           >
-            <Suspense fallback={<RouteLoading />}>
-              <Routes location={location}>
+            <AppErrorBoundary key={location.pathname}>
+              <Suspense fallback={<RouteLoading />}>
+                <Routes location={location}>
                 <Route
                   path="/"
                   element={
@@ -91,7 +94,16 @@ export default function App() {
                 <Route path="/driver/login" element={authPage("login", "driver")} />
                 <Route path="/driver/register" element={authPage("register", "driver")} />
                 <Route path="/driver/dashboard" element={driverPage(<Navigate to="/home" replace />)} />
-                <Route path="/driver/verification" element={driverPage(<Navigate to="/account" replace />)} />
+                <Route
+                  path="/driver/verification"
+                  element={
+                    <ProtectedRoute requiredRole="driver">
+                      <DriverLayout onLogout={logout}>
+                        <DriverVerificationScreen />
+                      </DriverLayout>
+                    </ProtectedRoute>
+                  }
+                />
                 <Route path="/login" element={authPage("login")} />
                 <Route path="/signup" element={authPage("register")} />
                 <Route path="/customer/auth" element={authPage("login", "customer", customerAuthNext)} />
@@ -122,8 +134,9 @@ export default function App() {
                 <Route path="/map-transition" element={<Navigate to="/drive" replace />} />
                 <Route path="/admin/*" element={<AdminApp />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </Suspense>
+                </Routes>
+              </Suspense>
+            </AppErrorBoundary>
           </motion.div>
         </AnimatePresence>
       </MotionConfig>

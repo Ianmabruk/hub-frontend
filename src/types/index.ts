@@ -7,7 +7,13 @@ export type UserRole =
   | "finance_admin"
   | "read_only_admin";
 
-export type DriverVerificationStatus = "pending" | "approved" | "rejected" | "suspended";
+export type DriverVerificationStatus =
+  | "incomplete"
+  | "pending"
+  | "pending_verification"
+  | "approved"
+  | "rejected"
+  | "suspended";
 export type AvailabilityStatus = "online" | "offline" | "busy";
 export type TripStatus =
   | "requested" | "pending_negotiation" | "awaiting_operator" | "counteroffered"
@@ -36,6 +42,15 @@ export interface Driver {
   user_id: number;
   full_name: string;
   phone_number: string | null;
+  age?: number | null;
+  vehicle_category?: string | null;
+  vehicle_plate?: string | null;
+  documents_submitted?: {
+    passport_photo?: boolean;
+    licence_front?: boolean;
+    licence_back?: boolean;
+    vehicle_photo?: boolean;
+  };
   profile_image: string | null;
   verification_status: DriverVerificationStatus;
   availability_status: AvailabilityStatus;
@@ -53,6 +68,7 @@ export interface Trip {
   customer_id: number | null;
   order_reference: string | null;
   order_type: "ride" | "parcel";
+  vehicle_type?: "trailer" | "van" | "motorbike" | null;
   pickup_location: string;
   destination: string;
   pickup_latitude: number | null;

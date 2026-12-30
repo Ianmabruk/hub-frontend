@@ -55,7 +55,7 @@ export function LandingPage({ onGetStarted, onSendParcel }: { onGetStarted: () =
       </section>
 
       <div className="landing-van-placement absolute bottom-[10rem] left-0 right-0 sm:bottom-28">
-        <DeliveryVanAnimation />
+        <DeliveryVanAnimation travelDuration={9.5} />
       </div>
 
       <motion.div

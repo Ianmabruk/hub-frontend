@@ -6,9 +6,14 @@ const BASE = `${API_BASE_URL}/v1/admin`;
 
 export const adminApi = {
   overview: () => apiJson<any>(`${BASE}/overview`),
-  drivers: (params?: { status?: string; page?: number; per_page?: number }) => {
-    const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return apiJsonPaginated<any>(`${BASE}/drivers?${qs}`);
+  drivers: (params?: { status?: string; search?: string; page?: number; per_page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.set("status", params.status);
+    if (params?.search) query.set("search", params.search);
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.per_page) query.set("per_page", String(params.per_page));
+    const qs = query.toString();
+    return apiJsonPaginated<any>(`${BASE}/drivers${qs ? `?${qs}` : ""}`);
   },
   getDriver: (id: number) => apiJson<{ driver: any }>(`${BASE}/drivers/${id}`),
   updateDriver: (id: number, body: Record<string, unknown>) =>

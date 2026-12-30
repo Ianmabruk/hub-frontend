@@ -6,6 +6,22 @@ const BASE = `${API_BASE_URL}/v1`;
 
 export const driverApi = {
   profile: () => apiJson<{ user: any; driver: Driver | null }>(`${BASE}/driver/profile`),
+  verification: () => apiJson<{
+    verification_status: Driver["verification_status"];
+    submitted: boolean;
+    can_accept_orders: boolean;
+  }>(`${BASE}/driver/verification`),
+  submitRegistration: (body: {
+    full_name: string;
+    phone_number: string;
+    age: number;
+    vehicle_plate: string;
+    vehicle_category?: string;
+    consent: true;
+  }) => apiJson<{ driver: Driver }>(`${BASE}/driver/registration`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  }),
   updateProfile: (body: { full_name?: string; phone_number?: string }) =>
     apiJson<{ driver: Driver }>(`${BASE}/driver/profile`, { method: "PATCH", body: JSON.stringify(body) }),
   dashboard: () =>

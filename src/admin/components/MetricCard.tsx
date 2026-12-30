@@ -15,6 +15,8 @@ export function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
     approved: "bg-success/10 text-success",
     pending: "bg-text-secondary/10 text-text-secondary",
+    incomplete: "bg-text-muted/10 text-text-muted",
+    pending_verification: "bg-text-secondary/10 text-text-secondary",
     rejected: "bg-danger-delta/10 text-danger-delta",
     suspended: "bg-danger-delta/10 text-danger-delta",
     online: "bg-success/10 text-success",

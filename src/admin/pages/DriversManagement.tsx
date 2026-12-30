@@ -1,96 +1,387 @@
-import React from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, ChevronLeft, ChevronRight, Eye, RefreshCw, Search, X } from "lucide-react";
 import { adminApi } from "@/admin/api/adminApi";
-import { StatusBadge, ConfirmDialog } from "@/admin/components/MetricCard";
+import { ConfirmDialog, StatusBadge } from "@/admin/components/MetricCard";
+import { uploadsApi } from "@/api/uploads";
+import { useAuthStore } from "@/state/authStore";
+import type { Driver, DriverVerificationStatus } from "@/types";
+
+type DriverAction = "approve" | "reject" | "suspend";
+type DriverStatusFilter = "all" | DriverVerificationStatus;
+type DocumentKind = "passport_photo" | "licence_front" | "licence_back" | "vehicle_photo";
+
+interface DriverListPage {
+  items: Driver[];
+  page: number;
+  per_page: number;
+  total: number;
+  pages: number;
+  has_next: boolean;
+  has_prev: boolean;
+}
+
+const STATUSES: DriverStatusFilter[] = [
+  "all",
+  "incomplete",
+  "pending",
+  "pending_verification",
+  "approved",
+  "rejected",
+  "suspended",
+];
+const VERIFICATION_STATUSES = STATUSES.filter(
+  (value): value is DriverVerificationStatus => value !== "all",
+);
+const DOCUMENTS: { kind: DocumentKind; label: string }[] = [
+  { kind: "passport_photo", label: "Passport photo" },
+  { kind: "licence_front", label: "Licence front" },
+  { kind: "licence_back", label: "Licence back" },
+  { kind: "vehicle_photo", label: "Vehicle photo" },
+];
 
 export function DriversManagement() {
-  const { data, isLoading } = useQuery({
-    queryKey: ["admin", "drivers"],
-    queryFn: () => adminApi.drivers(),
-  });
-  const qc = useQueryClient();
-  const [confirm, setConfirm] = React.useState<{ id: number; action: string } | null>(null);
-  const items = (data?.items || []).map((d: any) => d);
+  const queryClient = useQueryClient();
+  const user = useAuthStore((state) => state.user);
+  const canManageDrivers = user?.role === "super_admin" || user?.role === "operations_admin";
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [status, setStatus] = useState<DriverStatusFilter>("all");
+  const [page, setPage] = useState(1);
+  const [confirm, setConfirm] = useState<{ id: number; action: Exclude<DriverAction, "approve"> } | null>(null);
+  const [document, setDocument] = useState<{ driverId: number; kind: DocumentKind; label: string } | null>(null);
+  const [notice, setNotice] = useState("");
 
-  const approve = useMutation({
-    mutationFn: (id: number) => adminApi.approveDriver(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "drivers"] }); setConfirm(null); },
-  });
-  const reject = useMutation({
-    mutationFn: (id: number) => adminApi.rejectDriver(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "drivers"] }); setConfirm(null); },
-  });
-  const suspend = useMutation({
-    mutationFn: (id: number) => adminApi.suspendDriver(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "drivers"] }); setConfirm(null); },
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => window.clearTimeout(timeout);
+  }, [search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, status]);
+
+  const driversQuery = useQuery<DriverListPage>({
+    queryKey: ["admin", "drivers", debouncedSearch, status, page],
+    queryFn: async () => {
+      const response = await adminApi.drivers({
+        search: debouncedSearch || undefined,
+        status: status === "all" ? undefined : status,
+        page,
+        per_page: 20,
+      });
+      if (!isDriverListPage(response)) {
+        throw new Error("The server returned an invalid driver list.");
+      }
+      return response;
+    },
+    placeholderData: (previousData) => previousData,
   });
 
-  if (isLoading) {
-    return <div className="p-4"><div className="h-8 w-48 rounded-md bg-surface animate-pulse-soft" /></div>;
-  }
+  const actionMutation = useMutation({
+    mutationFn: ({ id, action }: { id: number; action: DriverAction }) => {
+      if (action === "approve") return adminApi.approveDriver(id);
+      if (action === "reject") return adminApi.rejectDriver(id);
+      return adminApi.suspendDriver(id);
+    },
+    onSuccess: async (_result, variables) => {
+      setNotice(`Driver ${variables.action === "approve" ? "approved" : `${variables.action}ed`}.`);
+      setConfirm(null);
+      await queryClient.invalidateQueries({ queryKey: ["admin", "drivers"] });
+    },
+  });
+
+  const items = driversQuery.data?.items ?? [];
+  const currentPage = driversQuery.data?.page ?? page;
+  const totalPages = driversQuery.data?.pages ?? 0;
 
   return (
-    <div className="p-4">
-      <div className="flex items-center justify-between mb-4">
-        <h1 className="text-xl font-bold text-ink">Driver Management</h1>
-        <div className="flex gap-2">
-          <input className="input-field w-48" placeholder="Search drivers…" />
-          <select className="input-field" defaultValue="all">
-            <option>All status</option>
-            <option>pending</option>
-            <option>approved</option>
-            <option>suspended</option>
-          </select>
+    <div className="space-y-4 p-4">
+      <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+        <div>
+          <h1 className="text-xl font-bold text-ink">Driver Management</h1>
+          {driversQuery.data && <p className="mt-1 text-xs text-text-muted">{driversQuery.data.total} drivers</p>}
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <label className="relative">
+            <span className="sr-only">Search drivers</span>
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
+            <input
+              className="input-field w-full pl-9 sm:w-56"
+              placeholder="Name, email, phone or plate"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+          <label>
+            <span className="sr-only">Filter by verification status</span>
+            <select
+              className="input-field w-full capitalize sm:w-auto"
+              value={status}
+              onChange={(event) => setStatus(event.target.value as DriverStatusFilter)}
+            >
+              {STATUSES.map((value) => (
+                <option key={value} value={value}>{value === "all" ? "All statuses" : value.replace(/_/g, " ")}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={() => void driversQuery.refetch()}
+            disabled={driversQuery.isFetching}
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-card border border-border-subtle px-3 text-xs font-semibold text-text-secondary hover:bg-surface disabled:opacity-60"
+          >
+            <RefreshCw size={14} className={driversQuery.isFetching ? "animate-spin" : ""} />
+            Refresh
+          </button>
         </div>
       </div>
+
+      {notice && (
+        <div role="status" className="flex items-center justify-between rounded-card border border-success/20 bg-success/5 px-3 py-2 text-xs text-success">
+          {notice}
+          <button type="button" aria-label="Dismiss notification" onClick={() => setNotice("")}><X size={14} /></button>
+        </div>
+      )}
+      {driversQuery.error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-danger-delta/20 bg-danger-delta/5 px-3 py-2 text-xs text-danger-delta">
+          <span className="flex items-center gap-2"><AlertCircle size={15} />{driversQuery.error.message}</span>
+          <button type="button" onClick={() => void driversQuery.refetch()} className="font-bold underline">Try again</button>
+        </div>
+      )}
+      {actionMutation.error && (
+        <div role="alert" className="rounded-card border border-danger-delta/20 bg-danger-delta/5 px-3 py-2 text-xs text-danger-delta">
+          {actionMutation.error.message}
+        </div>
+      )}
+
       <div className="glass-card overflow-hidden">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-border-subtle bg-surface">
-              <th className="p-3 text-text-muted font-medium">Driver</th>
-              <th className="p-3 text-text-muted font-medium">Status</th>
-              <th className="p-3 text-text-muted font-medium">Trips</th>
-              <th className="p-3 text-text-muted font-medium">Earnings</th>
-              <th className="p-3 text-text-muted font-medium">Joined</th>
-              <th className="p-3 text-text-muted font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.length ? items.map((d: any) => (
-              <tr key={d.id} className="border-b border-border-subtle hover:bg-surface/50 transition">
-                <td className="p-3">
-                  <div className="font-medium text-ink">{d.full_name}</div>
-                  <div className="text-xs text-text-muted">{d.user?.email}</div>
-                </td>
-                <td className="p-3"><StatusBadge status={d.verification_status} /></td>
-                <td className="p-3 text-ink">{d.total_trips ?? 0}</td>
-                <td className="p-3 text-ink">${((d.total_earnings_cents ?? 0) / 100).toFixed(2)}</td>
-                <td className="p-3 text-text-muted">{new Date(d.created_at).toLocaleDateString()}</td>
-                <td className="p-3">
-                  <div className="flex gap-1">
-                    <button onClick={() => approve.mutate(d.id)} disabled={approve.isPending} className="px-2 py-1 rounded-md text-[10px] font-semibold bg-success/10 text-success hover:bg-success/20 transition">Approve</button>
-                    <button onClick={() => setConfirm({ id: d.id, action: "reject" })} disabled={reject.isPending} className="px-2 py-1 rounded-md text-[10px] font-semibold bg-danger-delta/10 text-danger-delta hover:bg-danger-delta/20 transition">Reject</button>
-                    <button onClick={() => setConfirm({ id: d.id, action: "suspend" })} disabled={suspend.isPending} className="px-2 py-1 rounded-md text-[10px] font-semibold bg-text-secondary/10 text-text-secondary hover:bg-text-secondary/20 transition">Suspend</button>
-                  </div>
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[940px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-border-subtle bg-surface">
+                <th className="p-3 font-medium text-text-muted">Driver</th>
+                <th className="p-3 font-medium text-text-muted">Status</th>
+                <th className="p-3 font-medium text-text-muted">Documents</th>
+                <th className="p-3 font-medium text-text-muted">Trips</th>
+                <th className="p-3 font-medium text-text-muted">Earnings</th>
+                <th className="p-3 font-medium text-text-muted">Joined</th>
+                <th className="p-3 font-medium text-text-muted">Actions</th>
               </tr>
-            )) : (
-              <tr><td colSpan={6} className="p-4 text-center text-text-muted">No drivers found.</td></tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {driversQuery.isPending ? (
+                <tr><td colSpan={7} className="p-8 text-center text-text-muted" aria-live="polite">Loading drivers…</td></tr>
+              ) : driversQuery.error && !driversQuery.data ? (
+                <tr><td colSpan={7} className="p-8 text-center text-text-muted">Driver data could not be loaded.</td></tr>
+              ) : items.length ? items.map((driver) => (
+                <tr key={driver.id} className="border-b border-border-subtle transition hover:bg-surface/50">
+                  <td className="p-3">
+                    <div className="font-medium text-ink">{driver.full_name}</div>
+                    <div className="text-xs text-text-muted">{driver.user?.email || driver.phone_number || "—"}</div>
+                    {driver.vehicle_plate && <div className="mt-0.5 text-[10px] text-text-muted">{driver.vehicle_plate}</div>}
+                  </td>
+                  <td className="p-3"><StatusBadge status={driver.verification_status} /></td>
+                  <td className="p-3">
+                    <div className="flex max-w-[190px] flex-wrap gap-1">
+                      {DOCUMENTS.map(({ kind, label }) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          disabled={!driver.documents_submitted?.[kind]}
+                          onClick={() => setDocument({ driverId: driver.id, kind, label })}
+                          aria-label={`${label}: ${driver.documents_submitted?.[kind] ? "view document" : "not submitted"}`}
+                          className="inline-flex items-center gap-1 rounded-md border border-border-subtle px-1.5 py-1 text-[9px] text-text-secondary disabled:cursor-default disabled:opacity-45"
+                        >
+                          {driver.documents_submitted?.[kind] ? <Eye size={11} /> : null}
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </td>
+                  <td className="p-3 text-ink">{driver.total_trips}</td>
+                  <td className="p-3 text-ink">${(driver.total_earnings_cents / 100).toFixed(2)}</td>
+                  <td className="p-3 text-text-muted">{formatDate(driver.created_at)}</td>
+                  <td className="p-3">
+                    {canManageDrivers ? (
+                      <div className="flex gap-1">
+                        {driver.verification_status !== "approved" && (
+                          <button
+                            type="button"
+                            onClick={() => actionMutation.mutate({ id: driver.id, action: "approve" })}
+                            disabled={actionMutation.isPending}
+                            className="rounded-md bg-success/10 px-2 py-1 text-[10px] font-semibold text-success hover:bg-success/20 disabled:opacity-50"
+                          >
+                            Approve
+                          </button>
+                        )}
+                        {driver.verification_status !== "rejected" && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirm({ id: driver.id, action: "reject" })}
+                            disabled={actionMutation.isPending}
+                            className="rounded-md bg-danger-delta/10 px-2 py-1 text-[10px] font-semibold text-danger-delta hover:bg-danger-delta/20 disabled:opacity-50"
+                          >
+                            Reject
+                          </button>
+                        )}
+                        {driver.verification_status !== "suspended" && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirm({ id: driver.id, action: "suspend" })}
+                            disabled={actionMutation.isPending}
+                            className="rounded-md bg-text-secondary/10 px-2 py-1 text-[10px] font-semibold text-text-secondary hover:bg-text-secondary/20 disabled:opacity-50"
+                          >
+                            Suspend
+                          </button>
+                        )}
+                      </div>
+                    ) : <span className="text-xs text-text-muted">Read only</span>}
+                  </td>
+                </tr>
+              )) : (
+                <tr><td colSpan={7} className="p-8 text-center text-text-muted">No drivers match these filters.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {driversQuery.data && (
+          <footer className="flex items-center justify-between border-t border-border-subtle px-3 py-2">
+            <span className="text-[11px] text-text-muted">
+              Page {Math.max(currentPage, 1)} of {Math.max(totalPages, 1)}
+            </span>
+            <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((value) => Math.max(1, value - 1))}
+                disabled={!driversQuery.data.has_prev || driversQuery.isFetching}
+                aria-label="Previous page"
+                className="rounded-md border border-border-subtle p-1.5 text-text-secondary disabled:opacity-40"
+              >
+                <ChevronLeft size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage((value) => value + 1)}
+                disabled={!driversQuery.data.has_next || driversQuery.isFetching}
+                aria-label="Next page"
+                className="rounded-md border border-border-subtle p-1.5 text-text-secondary disabled:opacity-40"
+              >
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          </footer>
+        )}
       </div>
+
       <ConfirmDialog
         open={!!confirm}
         onConfirm={() => {
-          if (confirm?.action === "reject") reject.mutate(confirm.id);
-          if (confirm?.action === "suspend") suspend.mutate(confirm.id);
+          if (confirm) actionMutation.mutate(confirm);
         }}
         onCancel={() => setConfirm(null)}
-        title={`Confirm ${confirm?.action}`}
+        title={`Confirm ${confirm?.action ?? "action"}`}
       >
         Are you sure you want to {confirm?.action} this driver?
       </ConfirmDialog>
+      {document && <DriverDocumentDialog document={document} onClose={() => setDocument(null)} />}
     </div>
   );
+}
+
+function DriverDocumentDialog({
+  document,
+  onClose,
+}: {
+  document: { driverId: number; kind: DocumentKind; label: string };
+  onClose: () => void;
+}) {
+  const query = useQuery({
+    queryKey: ["admin", "driver-document", document.driverId, document.kind],
+    queryFn: () => uploadsApi.getDriverDocument(document.driverId, document.kind),
+    retry: false,
+  });
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!query.data) return;
+    const url = URL.createObjectURL(query.data);
+    setObjectUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [query.data]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="presentation" onClick={onClose}>
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="driver-document-title"
+        className="relative max-h-[90vh] w-full max-w-2xl overflow-auto rounded-card border border-border-subtle bg-app p-4 shadow-frame"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between">
+          <h2 id="driver-document-title" className="text-base font-bold text-ink">{document.label}</h2>
+          <button type="button" onClick={onClose} aria-label="Close document" className="rounded-md p-1 text-text-secondary hover:bg-surface">
+            <X size={18} />
+          </button>
+        </div>
+        {query.isPending ? (
+          <p className="p-8 text-center text-sm text-text-muted">Loading private document…</p>
+        ) : query.error ? (
+          <div role="alert" className="p-8 text-center text-sm text-danger-delta">
+            <p>{query.error.message}</p>
+            <button type="button" onClick={() => void query.refetch()} className="mt-3 font-bold underline">Try again</button>
+          </div>
+        ) : objectUrl ? (
+          <img src={objectUrl} alt={document.label} className="mx-auto max-h-[72vh] max-w-full rounded-md object-contain" />
+        ) : (
+          <p className="p-8 text-center text-sm text-text-muted">Preparing document preview…</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isDriverListPage(value: unknown): value is DriverListPage {
+  if (!isRecord(value) || !Array.isArray(value.items)) return false;
+  if (
+    typeof value.page !== "number" ||
+    typeof value.per_page !== "number" ||
+    typeof value.total !== "number" ||
+    typeof value.pages !== "number" ||
+    typeof value.has_next !== "boolean" ||
+    typeof value.has_prev !== "boolean"
+  ) return false;
+  return value.items.every(isDriver);
+}
+
+function isDriver(value: unknown): value is Driver {
+  if (!isRecord(value)) return false;
+  return typeof value.id === "number"
+    && typeof value.full_name === "string"
+    && isVerificationStatus(value.verification_status)
+    && typeof value.total_trips === "number"
+    && typeof value.total_earnings_cents === "number"
+    && typeof value.created_at === "string";
+}
+
+function isVerificationStatus(value: unknown): value is DriverVerificationStatus {
+  return typeof value === "string" && VERIFICATION_STATUSES.includes(value as DriverVerificationStatus);
+}
+
+function formatDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
 }
