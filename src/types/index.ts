@@ -36,6 +36,7 @@ export interface Driver {
   user_id: number;
   full_name: string;
   phone_number: string | null;
+  vehicle_category?: string | null;
   profile_image: string | null;
   verification_status: DriverVerificationStatus;
   availability_status: AvailabilityStatus;
@@ -53,6 +54,7 @@ export interface Trip {
   customer_id: number | null;
   order_reference: string | null;
   order_type: "ride" | "parcel";
+  vehicle_type?: "trailer" | "van" | "motorbike" | null;
   pickup_location: string;
   destination: string;
   pickup_latitude: number | null;
