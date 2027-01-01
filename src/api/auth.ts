@@ -15,7 +15,7 @@ export const authApi = {
       body: JSON.stringify(body),
     }),
   adminLogin: (body: { email: string; password: string }) =>
-    apiJson(`${BASE}/admin/login`, {
+    apiJson(`${BASE}/login`, {
       method: "POST",
       body: JSON.stringify(body),
     }),
