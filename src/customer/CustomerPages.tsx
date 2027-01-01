@@ -11,13 +11,11 @@ import {
 import { mapsApi } from "@/api/settings";
 import { customerApi, type DeliveryQuote, type ParcelOrderInput, type SelectedParcelLocation } from "@/api/customer";
 import { uploadsApi } from "@/api/uploads";
-import { DeliveryVanAnimation } from "@/components/DeliveryVanAnimation";
-import { VehicleBayStage } from "@/components/shipment/VehicleBayStage";
+import DeliveryFleetAnimation, { DeliveryFleetFallbackNotice } from "@/components/DeliveryFleetAnimation";
 import { LocationAutocomplete } from "@/components/LocationAutocomplete";
 import { useAuth } from "@/hooks/useAuth";
+import { deliveryFleetVehicleType, isDeliveryAccepted } from "@/utils/deliveryAcceptance";
 import { decodeGooglePolyline } from "@/utils/googlePolyline";
-import type { VehicleType } from "@/types/shipment";
-import { createShipmentState } from "@/utils/shipmentState";
 import type { ParcelNegotiation, Trip } from "@/types";
 
 export type ParcelMapPoint = { address: string; latitude: number | null; longitude: number | null };
@@ -341,10 +339,23 @@ export function ParcelBookingPage() {
   };
 
   if (orderReceivedId !== null) {
+    const receiptVehicleType = deliveryFleetVehicleType(requiredVehicleCategory);
     return (
       <main className="fixed inset-0 z-[100] flex min-h-[100svh] items-center justify-center overflow-hidden bg-[#F4A62A] px-6 text-[#111315]">
         <div className="w-full max-w-3xl">
-          <DeliveryVanAnimation confirmationText="Order received" />
+          {receiptVehicleType ? (
+            <DeliveryFleetAnimation
+              vehicleType={receiptVehicleType}
+              userRole="customer"
+              isAccepted={false}
+            />
+          ) : (
+            <DeliveryFleetFallbackNotice
+              userRole="customer"
+              isAccepted={false}
+              vehicleLabel={requiredVehicleCategory || "vehicle"}
+            />
+          )}
           <button
             type="button"
             onClick={() => navigate(`/customer/orders/${orderReceivedId}`)}
@@ -574,7 +585,7 @@ export function CustomerTrackingPage() {
     queryKey: ["customer", "track", reference],
     queryFn: () => customerApi.track(reference || ""),
     enabled: !!reference,
-    refetchInterval: reference ? 15000 : false,
+    refetchInterval: reference ? 5000 : false,
   });
 
   const submit = (event: FormEvent) => {
@@ -593,7 +604,7 @@ export function CustomerTrackingPage() {
         {!reference && <CustomerOrdersPageCompact />}
         {tracking.isLoading && reference && <LoadingCard />}
         {tracking.error && <ErrorNotice message={tracking.error.message} />}
-        {tracking.data && <TrackingDetail order={tracking.data.order} negotiation={tracking.data.negotiation} driverName={tracking.data.driver?.full_name || null} onRetryRoute={() => tracking.refetch()} />}
+        {tracking.data && <TrackingDetail order={tracking.data.order} negotiation={tracking.data.negotiation} driverName={tracking.data.driver?.full_name || null} />}
       </div>
     </PageShell>
   );
@@ -606,13 +617,13 @@ export function CustomerOrderDetailPage() {
     queryKey: ["customer", "order", parsedId],
     queryFn: () => customerApi.order(parsedId),
     enabled: Number.isInteger(parsedId) && parsedId > 0,
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
   return (
     <PageShell eyebrow="Delivery tracking" title="Your parcel" subtitle="We’ll refresh delivery progress automatically.">
       <div className="mx-auto max-w-[1000px]">
         {order.isLoading ? <LoadingCard /> : order.error ? <ErrorNotice message={order.error.message} /> : order.data ? (
-          <TrackingDetail order={order.data.order} negotiation={order.data.negotiation} driverName={order.data.driver?.full_name || null} onRetryRoute={() => order.refetch()} />
+          <TrackingDetail order={order.data.order} negotiation={order.data.negotiation} driverName={order.data.driver?.full_name || null} />
         ) : <ErrorNotice message="Delivery not found." />}
       </div>
     </PageShell>
@@ -652,18 +663,16 @@ function CustomerOrdersPageCompact() {
   );
 }
 
-function TrackingDetail({ order, negotiation, driverName, onRetryRoute }: {
+function TrackingDetail({ order, negotiation, driverName }: {
   order: Trip;
   negotiation: ParcelNegotiation;
   driverName: string | null;
-  onRetryRoute?: () => void;
 }) {
-  const [dispatchStarted, setDispatchStarted] = useState(false);
-  const [dispatchVehicle, setDispatchVehicle] = useState<VehicleType>("van");
-  const canStartDispatch = !!order.confirmed_at && order.trip_status !== "cancelled";
-  const dispatchShipment = dispatchStarted
-    ? createShipmentState(order, dispatchVehicle, { isNew: true, previewLoaded: true })
-    : null;
+  const isAccepted = isDeliveryAccepted(order);
+  const fleetVehicleType = deliveryFleetVehicleType(
+    order.vehicle_type || order.required_vehicle_category,
+  );
+  const assignedVehicleLabel = order.vehicle_type || order.required_vehicle_category || "vehicle";
   const [pickup, destination] = useMemo(() => [
     { address: order.pickup_location, latitude: order.pickup_latitude, longitude: order.pickup_longitude },
     { address: order.destination, latitude: order.destination_latitude, longitude: order.destination_longitude },
@@ -697,40 +706,20 @@ function TrackingDetail({ order, negotiation, driverName, onRetryRoute }: {
           {order.agreed_delivery_fee_ksh != null && <p className="mt-1 text-[10px] font-semibold text-white">Agreed delivery fee · {formatKsh(order.agreed_delivery_fee_ksh)}</p>}
         </div>
         {order.parcel_photo_url && <img src={order.parcel_photo_url} alt="Customer-provided parcel" className="max-h-60 w-full rounded-[18px] border border-[#ECEEF2] object-cover" />}
-        {canStartDispatch && (
-          <section className="space-y-3 rounded-[20px] border border-[#F2D9A9] bg-[#FFFCF5] p-3 sm:p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#8A5E12]">Price accepted</p>
-                <p className="mt-1 text-xs font-extrabold text-[#111315]">
-                  {dispatchStarted ? "Your parcel is in the dispatch preview" : "Ready to prepare your dispatch"}
-                </p>
-                <p className="mt-1 text-[10px] leading-4 text-[#737B86]">
-                  {dispatchStarted
-                    ? "The highlighted parcel is a preview; your driver confirms physical pickup."
-                    : "Preview the vehicle bay and live route before your driver collects the parcel."}
-                </p>
-              </div>
-              {!dispatchStarted && (
-                <button
-                  type="button"
-                  onClick={() => setDispatchStarted(true)}
-                  className="brand-btn min-h-10 shrink-0 px-4 py-2 text-[10px]"
-                >
-                  <Package size={14} /> Send Parcel <ArrowRight size={14} />
-                </button>
-              )}
-            </div>
-            {dispatchShipment && (
-              <VehicleBayStage
-                shipment={dispatchShipment}
-                mode="user-dispatch"
-                vehicleType={dispatchVehicle}
-                onVehicleTypeChange={setDispatchVehicle}
-                onRetryRoute={onRetryRoute}
-              />
-            )}
-          </section>
+        {fleetVehicleType ? (
+          <DeliveryFleetAnimation
+            key={`${order.id}-${order.driver_id ?? "unassigned"}`}
+            vehicleType={fleetVehicleType}
+            userRole="customer"
+            isAccepted={isAccepted}
+            showReplayButton={isAccepted}
+          />
+        ) : (
+          <DeliveryFleetFallbackNotice
+            userRole="customer"
+            isAccepted={isAccepted}
+            vehicleLabel={assignedVehicleLabel}
+          />
         )}
         <CustomerNegotiationPanel order={order} negotiation={negotiation} />
         {driverName && (

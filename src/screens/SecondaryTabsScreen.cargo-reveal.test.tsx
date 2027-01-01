@@ -96,8 +96,10 @@ describe("driver cargo reveal trigger", () => {
 
     renderDrivePage();
 
-    expect(await screen.findByRole("heading", { name: "Van Load View" })).toBeTruthy();
-    expect(screen.getByText("Elena Moretti")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Deliver Parcel View" })).toBeTruthy();
+    expect(await screen.findByText("Live Packaging")).toBeTruthy();
+    expect(screen.getByText(/Elena Moretti/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start Trip Now" })).toBeTruthy();
   });
 
   it("does not replay for a trip already in progress", async () => {
@@ -108,7 +110,7 @@ describe("driver cargo reveal trigger", () => {
     renderDrivePage();
 
     expect(await screen.findByText("Assignment")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Van Load View" })).toBeNull();
+    expect(screen.queryByText("Delivery accepted")).toBeNull();
   });
 
   it("does not reveal cargo before the customer confirms assignment", async () => {
@@ -120,7 +122,7 @@ describe("driver cargo reveal trigger", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Accept customer price/ }));
 
     await waitFor(() => expect(driverApi.acceptCustomerOffer).toHaveBeenCalledWith(availableTrip.id));
-    expect(screen.queryByRole("heading", { name: "Van Load View" })).toBeNull();
+    expect(screen.queryByText("Delivery accepted")).toBeNull();
   });
 
   it("lets unapproved drivers view requests without exposing contact details or enabling offers", async () => {

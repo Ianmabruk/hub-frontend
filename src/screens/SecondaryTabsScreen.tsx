@@ -2,15 +2,15 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ArrowDownToLine, ArrowRight, Bell, Check, LocateFixed, LogOut, MapPin, Package, Save, Wallet } from "lucide-react";
 import { CityMapCanvas } from "@/components/CityMapCanvas";
-import CargoLoadReveal from "@/components/CargoLoadReveal";
+import DeliveryFleetAnimation, { DeliveryFleetFallbackNotice } from "@/components/DeliveryFleetAnimation";
 import { EarningsBarChart } from "@/components/EarningsBarChart";
-import { VehicleBayStage } from "@/components/shipment/VehicleBayStage";
 import { resolveVehicleType, VEHICLES } from "@/config/vehicles";
 import { driverApi } from "@/api/driver";
 import type { DriverNegotiation } from "@/api/driver";
 import { formatMoney, type Notification, type Trip } from "@/types";
 import { computeBayLayout } from "@/utils/packParcels";
 import { createShipmentState } from "@/utils/shipmentState";
+import { deliveryFleetVehicleType, isDeliveryAccepted } from "@/utils/deliveryAcceptance";
 
 type DriverTab = "drive" | "earnings" | "inbox" | "account";
 
@@ -62,23 +62,30 @@ function DrivePage() {
   const trips = useQuery({
     queryKey: ["driver", "trips", "history"],
     queryFn: () => driverApi.tripHistory({ per_page: 10 }),
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
   const activeTrips = (trips.data?.items || []).filter((trip) =>
     trip.order_type === "parcel" && !["completed", "cancelled"].includes(trip.trip_status)
   );
   const activeTrip = activeTrips[0];
   const vehicleType = resolveVehicleType(dashboard.data?.driver.vehicle_category);
-  const revealTrip = acceptedTrip || (
-    activeTrip && (
-      activeTrip.trip_status === "accepted" ||
-      (activeTrip.trip_status === "driver_assigned" && activeTrip.confirmed_at)
-    )
-      ? activeTrip
-      : null
-  );
+  const acceptedTripFromServer = acceptedTrip
+    ? trips.data?.items.find((trip) => trip.id === acceptedTrip.id)
+    : undefined;
+  const assignedTrip = acceptedTrip
+    ? acceptedTripFromServer ?? (trips.isLoading || trips.isFetching ? acceptedTrip : null)
+    : activeTrip;
+  const driverId = dashboard.data?.driver.id;
+  const isAccepted = isDeliveryAccepted(assignedTrip, driverId);
+  const animationTrip = isAccepted ? assignedTrip : null;
+  const revealTrip = animationTrip
+    && ["accepted", "driver_assigned"].includes(animationTrip.trip_status)
+      ? animationTrip
+      : null;
   const isRevealOpen = !!revealTrip && revealTrip.id !== dismissedRevealTripId;
-  const cargoVehicleType = vehicleType === "trailer" ? "truck" : vehicleType;
+  const fleetVehicleType = deliveryFleetVehicleType(
+    animationTrip?.vehicle_type || dashboard.data?.driver.vehicle_category,
+  );
   const activeShipment = activeTrip ? createShipmentState(activeTrip, vehicleType) : null;
   const activeBayLayout = activeShipment
     ? computeBayLayout(vehicleType, activeShipment.parcels, VEHICLES[vehicleType].bayBounds)
@@ -221,63 +228,109 @@ function DrivePage() {
             {activeTrip ? activeTrip.trip_status.replace(/_/g, " ") : "Available"}
           </span>
         </div>
+        <div className="mb-4">
+          {fleetVehicleType ? (
+            <DeliveryFleetAnimation
+              key={`${animationTrip?.id ?? "standby"}-${animationTrip?.driver_id ?? "unassigned"}`}
+              vehicleType={fleetVehicleType}
+              userRole="driver"
+              isAccepted={isAccepted}
+              showReplayButton={isAccepted}
+            />
+          ) : (
+            <DeliveryFleetFallbackNotice
+              userRole="driver"
+              isAccepted={isAccepted}
+              vehicleLabel={animationTrip?.vehicle_type || dashboard.data?.driver.vehicle_category || "vehicle"}
+            />
+          )}
+        </div>
         {isRevealOpen && revealTrip ? (
-          <div className="lg:col-span-12">
-            <CargoLoadReveal
-              vehicleType={cargoVehicleType}
-              orderId={revealTrip.order_reference || `ORD-${revealTrip.id}`}
-              customerName={revealTrip.sender_name || "Customer"}
-              agreedPrice={revealTrip.agreed_delivery_fee_ksh ?? revealTrip.delivery_fee_ksh ?? 0}
-              currency="KES"
-              distanceKm={
-                revealTrip.route_distance_meters != null
-                  ? Number((revealTrip.route_distance_meters / 1000).toFixed(1))
-                  : revealTrip.distance_miles != null
-                    ? Number((revealTrip.distance_miles * 1.609344).toFixed(1))
-                    : 0
-              }
-              etaMinutes={revealTrip.route_duration_seconds == null ? 0 : Math.round(revealTrip.route_duration_seconds / 60)}
-              pickupLabel={revealTrip.pickup_location}
-              dropoffLabel={revealTrip.destination}
-              items={[{
-                id: revealTrip.id,
-                name: revealTrip.parcel_description?.trim() || revealTrip.parcel_category?.replace(/_/g, " ") || "Parcel",
-                qty: 1,
-                weightKg: revealTrip.parcel_weight_kg ?? 0,
-                dimensions: revealTrip.parcel_category?.replace(/_/g, " ") || "Dimensions not provided",
-              }]}
-              onClose={() => {
-                setDismissedRevealTripId(revealTrip.id);
-                setAcceptedTrip(null);
-              }}
-              onStartTrip={() => {
-                const action = nextTripStatus(revealTrip.trip_status, revealTrip.negotiation_status);
-                if (!action) {
+          <div className="lg:col-span-12 rounded-[20px] border border-[#F2D9A9] bg-[#FFFCF5] p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#8A5E12]">Delivery accepted</p>
+                <h3 className="mt-1 text-sm font-extrabold text-[#111315]">
+                  {revealTrip.order_reference || `Order #${revealTrip.id}`} · {revealTrip.sender_name || "Customer"}
+                </h3>
+              </div>
+              <p className="rounded-full bg-white px-3 py-1.5 text-[10px] font-bold text-[#414852]">
+                KSh {(revealTrip.agreed_delivery_fee_ksh ?? revealTrip.delivery_fee_ksh ?? 0).toLocaleString()}
+              </p>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-[14px] bg-white p-3">
+                <p className="text-[9px] font-bold uppercase tracking-wide text-[#9299A3]">Pickup</p>
+                <p className="mt-1 text-[11px] font-semibold text-[#414852]">{revealTrip.pickup_location}</p>
+              </div>
+              <div className="rounded-[14px] bg-white p-3">
+                <p className="text-[9px] font-bold uppercase tracking-wide text-[#9299A3]">Destination</p>
+                <p className="mt-1 text-[11px] font-semibold text-[#414852]">{revealTrip.destination}</p>
+              </div>
+              <div className="rounded-[14px] bg-white p-3">
+                <p className="text-[9px] font-bold uppercase tracking-wide text-[#9299A3]">Parcel</p>
+                <p className="mt-1 text-[11px] font-semibold capitalize text-[#414852]">
+                  {revealTrip.parcel_description?.trim() || revealTrip.parcel_category?.replace(/_/g, " ") || "Parcel"}
+                  {" · "}{revealTrip.parcel_weight_kg ?? 0} kg
+                </p>
+              </div>
+              <div className="rounded-[14px] bg-white p-3">
+                <p className="text-[9px] font-bold uppercase tracking-wide text-[#9299A3]">Journey</p>
+                <p className="mt-1 text-[11px] font-semibold text-[#414852]">
+                  {revealTrip.route_distance_meters != null
+                    ? `${(revealTrip.route_distance_meters / 1000).toFixed(1)} km`
+                    : revealTrip.distance_miles != null
+                      ? `${(revealTrip.distance_miles * 1.609344).toFixed(1)} km`
+                      : "Distance unavailable"}
+                  {" · "}{revealTrip.route_duration_seconds != null
+                    ? `${Math.round(revealTrip.route_duration_seconds / 60)} min`
+                    : "ETA unavailable"}
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
                   setDismissedRevealTripId(revealTrip.id);
                   setAcceptedTrip(null);
-                  return;
-                }
-                updateTripStatus.mutate(
-                  { tripId: revealTrip.id, status: action.status },
-                  {
-                    onSuccess: () => {
-                      setDismissedRevealTripId(revealTrip.id);
-                      setAcceptedTrip(null);
-                    },
-                  },
+                }}
+                className="min-h-11 rounded-[14px] border border-[#D8DCE1] bg-white px-4 py-2 text-[10px] font-bold text-[#414852]"
+              >
+                Back to Dashboard
+              </button>
+              {(() => {
+                const action = nextTripStatus(revealTrip.trip_status, revealTrip.negotiation_status);
+                if (!action) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => updateTripStatus.mutate(
+                      { tripId: revealTrip.id, status: action.status },
+                      {
+                        onSuccess: () => {
+                          setDismissedRevealTripId(revealTrip.id);
+                          setAcceptedTrip(null);
+                        },
+                      },
+                    )}
+                    disabled={updateTripStatus.isPending}
+                    className="brand-btn min-h-11 px-4 py-2 text-[10px]"
+                  >
+                    {updateTripStatus.isPending && updateTripStatus.variables?.tripId === revealTrip.id
+                      ? "Updating delivery…"
+                      : action.status === "pickup_in_progress"
+                        ? "Start Trip Now"
+                        : action.label}
+                    <ArrowRight size={14} />
+                  </button>
                 );
-              }}
-            />
+              })()}
+            </div>
             {updateTripStatus.error && <div className="mt-3"><ErrorBanner message={updateTripStatus.error.message} /></div>}
           </div>
         ) : trips.isLoading ? <LoadingCard /> : trips.error ? <ErrorBanner message={trips.error.message} /> : activeTrip && activeShipment ? (
-          <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)]">
-            <VehicleBayStage
-              shipment={activeShipment}
-              mode="driver-loading"
-              vehicleType={vehicleType}
-              onRetryRoute={() => trips.refetch()}
-            />
+          <div className="lg:col-span-12">
             <aside className="min-w-0 rounded-[20px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)]">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -342,14 +395,17 @@ function DrivePage() {
             </aside>
           </div>
         ) : (
-          <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(240px,0.65fr)]">
-            <VehicleBayStage shipment={null} mode="driver-loading" vehicleType={vehicleType} />
-            <div className="flex flex-col justify-center rounded-[20px] border border-dashed border-[#D8DCE1] bg-white p-5">
-              <p className="text-sm font-extrabold text-[#111315]">Your vehicle is ready</p>
-              <p className="mt-1 text-[11px] leading-5 text-[#737B86]">
-                Accept a delivery request to see its route, manifest, live distance, and loading progress here.
+          <div className="lg:col-span-12 rounded-[20px] border border-dashed border-[#D8DCE1] bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-extrabold text-[#111315]">Your vehicle is ready</p>
+                <p className="mt-1 text-[11px] leading-5 text-[#737B86]">
+                  Accept a delivery request to see its route, manifest, distance, and pickup details here.
+                </p>
+              </div>
+              <p className="rounded-full bg-[#F3F4F6] px-3 py-1.5 text-[9px] font-semibold text-[#737B86]">
+                Parked · {vehicleType}
               </p>
-              <p className="mt-4 text-[9px] font-semibold text-[#9299A3]">Parked · {vehicleType.replace("motorbike", "motorbike")}</p>
             </div>
           </div>
         )}
