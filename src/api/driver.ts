@@ -58,6 +58,12 @@ export const driverApi = {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
     return apiJsonPaginated<Trip>(`${BASE}/trips/available?${qs}`);
   },
+  deliveryQuests: (params?: { page?: number; per_page?: number }) => {
+    const qs = new URLSearchParams(params as Record<string, string>).toString();
+    return apiJsonPaginated<Trip>(`${BASE}/driver/delivery-quests?${qs}`);
+  },
+  acceptDeliveryQuest: (tripId: number) =>
+    apiJson<{ trip: Trip }>(`${BASE}/driver/delivery-quests/${tripId}/accept`, { method: "POST" }),
   submitOffer: (tripId: number, body: { amount_ksh: number; message?: string }) =>
     apiJson<{ negotiation_id: number; offer_id: number }>(`${BASE}/driver/trips/${tripId}/negotiate`, {
       method: "POST",

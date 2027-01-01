@@ -1,6 +1,10 @@
+import { useState } from "react";
 import { NavLink, Outlet, Link, useNavigate } from "react-router-dom";
-import { Box, ClipboardList, Home, LogOut, MapPinned, UserRound } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, Box, ClipboardList, Home, LogOut, MapPinned, UserRound } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { notificationsApi } from "@/api/notifications";
+import type { Notification } from "@/types";
 
 const LINKS = [
   { to: "/customer/home", label: "Home", icon: Home, end: true },
@@ -58,6 +62,9 @@ export function CustomerLayout() {
         </div>
       </aside>
       <main className="min-w-0 pb-[calc(82px+env(safe-area-inset-bottom))] lg:ml-[264px] lg:pb-0">
+        <div className="relative z-20 flex justify-end px-4 pt-3 sm:px-6">
+          <CustomerNotificationCenter />
+        </div>
         <Outlet />
       </main>
       <nav
@@ -73,6 +80,79 @@ export function CustomerLayout() {
           </NavLink>
         ))}
       </nav>
+    </div>
+  );
+}
+
+function CustomerNotificationCenter() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const notifications = useQuery({
+    queryKey: ["customer", "notifications"],
+    queryFn: () => notificationsApi.list(10),
+    refetchInterval: 5000,
+    refetchIntervalInBackground: false,
+  });
+  const markRead = useMutation({
+    mutationFn: (id: number) => notificationsApi.markRead(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["customer", "notifications"] }),
+  });
+  const unreadCount = notifications.data?.unread_count ?? 0;
+
+  const openNotification = (notification: Notification) => {
+    if (!notification.read_at) markRead.mutate(notification.id);
+    setOpen(false);
+    if (notification.resource_type === "parcel" && notification.resource_id) {
+      navigate(`/customer/orders/${notification.resource_id}`);
+    }
+  };
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
+        aria-expanded={open}
+        aria-controls="customer-notifications"
+        onClick={() => setOpen((value) => !value)}
+        className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#ECEEF2] bg-white text-[#414852] shadow-sm"
+      >
+        <Bell size={17} />
+        {unreadCount > 0 && <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-[#D94B4B] px-1 text-center text-[9px] font-bold leading-4 text-white">{unreadCount > 9 ? "9+" : unreadCount}</span>}
+      </button>
+      {open && (
+        <section id="customer-notifications" aria-label="Notifications" className="absolute right-0 top-12 w-[min(360px,calc(100vw-2rem))] rounded-[18px] border border-[#ECEEF2] bg-white p-3 shadow-[0_16px_40px_rgba(17,19,21,0.16)]">
+          <div className="flex items-center justify-between px-1 pb-2">
+            <h2 className="text-xs font-extrabold text-[#111315]">Notifications</h2>
+            <span className="text-[9px] text-[#737B86]">{unreadCount} unread</span>
+          </div>
+          {notifications.error ? (
+            <div role="alert" className="p-3 text-[10px] text-red-700">
+              <p>{notifications.error.message}</p>
+              <button type="button" onClick={() => void notifications.refetch()} className="mt-2 font-bold underline">Retry</button>
+            </div>
+          ) : notifications.isLoading ? (
+            <p className="p-3 text-[10px] text-[#737B86]">Loading notifications…</p>
+          ) : notifications.data?.items.length ? (
+            <ul className="max-h-80 space-y-1 overflow-y-auto">
+              {notifications.data.items.map((notification) => (
+                <li key={notification.id}>
+                  <button type="button" onClick={() => openNotification(notification)} className={`w-full rounded-xl p-3 text-left ${notification.read_at ? "bg-white hover:bg-[#F8F9FB]" : "bg-[#FFFCF5] hover:bg-[#FFF6E5]"}`}>
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="text-[10px] font-bold text-[#111315]">{notification.title}</span>
+                      {!notification.read_at && <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#F5A623]" />}
+                    </span>
+                    {notification.message && <span className="mt-1 block text-[9px] leading-4 text-[#737B86]">{notification.message}</span>}
+                    <time className="mt-1 block text-[8px] text-[#9299A3]" dateTime={notification.created_at}>{new Date(notification.created_at).toLocaleString()}</time>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="p-3 text-[10px] text-[#737B86]">You’re all caught up.</p>}
+          {markRead.error && <p role="alert" className="px-2 pt-2 text-[9px] text-red-700">{markRead.error.message}</p>}
+        </section>
+      )}
     </div>
   );
 }

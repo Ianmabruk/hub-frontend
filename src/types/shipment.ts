@@ -1,4 +1,4 @@
-export type VehicleType = "trailer" | "van" | "motorbike";
+export type VehicleType = "trailer" | "van" | "motorbike" | "bicycle";
 export type ParcelAnimationMode = "driver-loading" | "user-dispatch";
 
 export type DeliveryStatus =

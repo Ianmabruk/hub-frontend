@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ChevronLeft, ChevronRight, Eye, RefreshCw, Search, X } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, Download, Eye, Minus, Plus, RefreshCw, Search, X } from "lucide-react";
 import { adminApi } from "@/admin/api/adminApi";
 import { ConfirmDialog, StatusBadge } from "@/admin/components/MetricCard";
 import { uploadsApi } from "@/api/uploads";
@@ -48,8 +48,10 @@ export function DriversManagement() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState<DriverStatusFilter>("all");
   const [page, setPage] = useState(1);
-  const [confirm, setConfirm] = useState<{ id: number; action: Exclude<DriverAction, "approve"> } | null>(null);
-  const [document, setDocument] = useState<{ driverId: number; kind: DocumentKind; label: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ id: number; action: "suspend" } | null>(null);
+  const [rejectDriverId, setRejectDriverId] = useState<number | null>(null);
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [document, setDocument] = useState<{ driverId: number; kind: DocumentKind; label: string; uploadedAt: string | null } | null>(null);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
@@ -79,14 +81,16 @@ export function DriversManagement() {
   });
 
   const actionMutation = useMutation({
-    mutationFn: ({ id, action }: { id: number; action: DriverAction }) => {
+    mutationFn: ({ id, action, reason }: { id: number; action: DriverAction; reason?: string }) => {
       if (action === "approve") return adminApi.approveDriver(id);
-      if (action === "reject") return adminApi.rejectDriver(id);
+      if (action === "reject") return adminApi.rejectDriver(id, reason || "");
       return adminApi.suspendDriver(id);
     },
     onSuccess: async (_result, variables) => {
       setNotice(`Driver ${variables.action === "approve" ? "approved" : `${variables.action}ed`}.`);
       setConfirm(null);
+      setRejectDriverId(null);
+      setRejectionReason("");
       await queryClient.invalidateQueries({ queryKey: ["admin", "drivers"] });
     },
   });
@@ -189,9 +193,17 @@ export function DriversManagement() {
                           key={kind}
                           type="button"
                           disabled={!driver.documents_submitted?.[kind]}
-                          onClick={() => setDocument({ driverId: driver.id, kind, label })}
+                          onClick={() => setDocument({
+                            driverId: driver.id,
+                            kind,
+                            label,
+                            uploadedAt: driver.document_submission_dates?.[kind] || null,
+                          })}
                           aria-label={`${label}: ${driver.documents_submitted?.[kind] ? "view document" : "not submitted"}`}
                           className="inline-flex items-center gap-1 rounded-md border border-border-subtle px-1.5 py-1 text-[9px] text-text-secondary disabled:cursor-default disabled:opacity-45"
+                          title={driver.document_submission_dates?.[kind]
+                            ? `Uploaded ${formatDate(driver.document_submission_dates[kind] as string)}`
+                            : "Not submitted"}
                         >
                           {driver.documents_submitted?.[kind] ? <Eye size={11} /> : null}
                           {label}
@@ -209,7 +221,14 @@ export function DriversManagement() {
                           <button
                             type="button"
                             onClick={() => actionMutation.mutate({ id: driver.id, action: "approve" })}
-                            disabled={actionMutation.isPending}
+                            disabled={
+                              actionMutation.isPending
+                              || !driver.documents_submitted?.passport_photo
+                              || !driver.documents_submitted?.licence_front
+                              || !driver.documents_submitted?.vehicle_photo
+                              || !driver.vehicle_category
+                            }
+                            title="Required documents and an approved vehicle category are needed"
                             className="rounded-md bg-success/10 px-2 py-1 text-[10px] font-semibold text-success hover:bg-success/20 disabled:opacity-50"
                           >
                             Approve
@@ -218,7 +237,7 @@ export function DriversManagement() {
                         {driver.verification_status !== "rejected" && (
                           <button
                             type="button"
-                            onClick={() => setConfirm({ id: driver.id, action: "reject" })}
+                            onClick={() => setRejectDriverId(driver.id)}
                             disabled={actionMutation.isPending}
                             className="rounded-md bg-danger-delta/10 px-2 py-1 text-[10px] font-semibold text-danger-delta hover:bg-danger-delta/20 disabled:opacity-50"
                           >
@@ -284,6 +303,41 @@ export function DriversManagement() {
       >
         Are you sure you want to {confirm?.action} this driver?
       </ConfirmDialog>
+      {rejectDriverId !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="reject-driver-title" className="w-full max-w-lg rounded-card border border-border-subtle bg-app p-5 shadow-frame">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="reject-driver-title" className="text-base font-bold text-ink">Reject driver application</h2>
+                <p className="mt-1 text-xs text-text-muted">Provide a clear reason so the driver knows what to correct.</p>
+              </div>
+              <button type="button" onClick={() => setRejectDriverId(null)} aria-label="Close rejection dialog"><X size={18} /></button>
+            </div>
+            <label className="mt-4 block">
+              <span className="mb-1.5 block text-xs font-semibold text-text-secondary">Rejection reason</span>
+              <textarea
+                className="input-field min-h-28 w-full resize-y"
+                minLength={5}
+                maxLength={2000}
+                required
+                value={rejectionReason}
+                onChange={(event) => setRejectionReason(event.target.value)}
+              />
+            </label>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setRejectDriverId(null)} className="rounded-lg border border-border-subtle px-3 py-2 text-xs font-semibold">Cancel</button>
+              <button
+                type="button"
+                disabled={actionMutation.isPending || rejectionReason.trim().length < 5}
+                onClick={() => actionMutation.mutate({ id: rejectDriverId, action: "reject", reason: rejectionReason.trim() })}
+                className="rounded-lg bg-danger-delta px-3 py-2 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {actionMutation.isPending ? "Rejecting…" : "Reject application"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {document && <DriverDocumentDialog document={document} onClose={() => setDocument(null)} />}
     </div>
   );
@@ -293,7 +347,7 @@ function DriverDocumentDialog({
   document,
   onClose,
 }: {
-  document: { driverId: number; kind: DocumentKind; label: string };
+  document: { driverId: number; kind: DocumentKind; label: string; uploadedAt: string | null };
   onClose: () => void;
 }) {
   const query = useQuery({
@@ -302,6 +356,7 @@ function DriverDocumentDialog({
     retry: false,
   });
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -333,6 +388,11 @@ function DriverDocumentDialog({
             <X size={18} />
           </button>
         </div>
+        {document.uploadedAt && (
+          <p className="mb-3 text-[11px] text-text-muted">
+            Submitted {formatDate(document.uploadedAt)}
+          </p>
+        )}
         {query.isPending ? (
           <p className="p-8 text-center text-sm text-text-muted">Loading private document…</p>
         ) : query.error ? (
@@ -341,7 +401,24 @@ function DriverDocumentDialog({
             <button type="button" onClick={() => void query.refetch()} className="mt-3 font-bold underline">Try again</button>
           </div>
         ) : objectUrl ? (
-          <img src={objectUrl} alt={document.label} className="mx-auto max-h-[72vh] max-w-full rounded-md object-contain" />
+          <>
+            <div className="mb-2 flex justify-end gap-2">
+              <button type="button" onClick={() => setZoom((value) => Math.max(1, value - 0.25))} disabled={zoom <= 1} aria-label="Zoom out" className="rounded-md border border-border-subtle p-1.5 disabled:opacity-40"><Minus size={15} /></button>
+              <span className="self-center text-[10px] text-text-muted">{Math.round(zoom * 100)}%</span>
+              <button type="button" onClick={() => setZoom((value) => Math.min(3, value + 0.25))} disabled={zoom >= 3} aria-label="Zoom in" className="rounded-md border border-border-subtle p-1.5 disabled:opacity-40"><Plus size={15} /></button>
+              <a href={objectUrl} download={`${document.kind}-${document.driverId}`} className="inline-flex items-center gap-1 rounded-md border border-border-subtle px-2 text-[10px] font-semibold">
+                <Download size={13} /> Download
+              </a>
+            </div>
+            <div className="max-h-[72vh] overflow-auto rounded-md bg-surface p-2">
+              <img
+                src={objectUrl}
+                alt={document.label}
+                style={{ transform: `scale(${zoom})`, transformOrigin: "top center" }}
+                className="mx-auto max-h-[68vh] max-w-full rounded-md object-contain transition-transform"
+              />
+            </div>
+          </>
         ) : (
           <p className="p-8 text-center text-sm text-text-muted">Preparing document preview…</p>
         )}

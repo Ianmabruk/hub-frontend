@@ -51,7 +51,7 @@ export function DriverVerificationScreen() {
     queryFn: () => driverApi.verification(),
     staleTime: 15_000,
     refetchInterval: (query) =>
-      query.state.data?.verification_status === "pending_verification" ? 15_000 : false,
+      ["pending", "pending_verification"].includes(query.state.data?.verification_status || "") ? 15_000 : false,
   });
 
   const driver = profile.data?.driver ?? null;
@@ -75,7 +75,10 @@ export function DriverVerificationScreen() {
     onSuccess: async (_result, variables) => {
       setUploadedLocally((current) => new Set(current).add(variables.kind));
       setFileError(null);
-      await queryClient.invalidateQueries({ queryKey: ["driver", "profile"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["driver", "profile"] }),
+        queryClient.invalidateQueries({ queryKey: ["driver", "verification"] }),
+      ]);
     },
   });
   const registration = useMutation({
@@ -149,7 +152,7 @@ export function DriverVerificationScreen() {
     registration.mutate();
   };
 
-  if (status === "approved" || status === "suspended" || status === "pending_verification") {
+  if (status === "approved" || status === "suspended" || status === "pending_verification" || status === "pending") {
     const approved = status === "approved";
     const suspended = status === "suspended";
     return (
@@ -177,6 +180,11 @@ export function DriverVerificationScreen() {
               </p>
             </div>
           </div>
+          {driver.verification_reviewed_at && (
+            <p className="mt-4 text-xs text-[#737B86]">
+              Reviewed {new Date(driver.verification_reviewed_at).toLocaleDateString()}
+            </p>
+          )}
           {approved && (
             <Link to="/home" className="brand-btn mt-5 inline-flex w-full justify-center">
               Go to dashboard
@@ -203,7 +211,10 @@ export function DriverVerificationScreen() {
       {verification.error && <RequestError message={verification.error.message} onRetry={retry} />}
       {status === "rejected" && (
         <div role="status" className="rounded-[16px] border border-red-100 bg-red-50 p-3 text-sm text-red-700">
-          Your previous application was not approved. You can update your details and submit it again.
+          <p>Your previous application was not approved. You can update your details and submit it again.</p>
+          {driver.verification_rejection_reason && (
+            <p className="mt-2"><strong>Reason:</strong> {driver.verification_rejection_reason}</p>
+          )}
         </div>
       )}
       <form onSubmit={submit} className="space-y-4 rounded-[22px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)] sm:p-5">
@@ -248,13 +259,19 @@ export function DriverVerificationScreen() {
               onChange={(event) => setField("vehiclePlate", event.target.value)}
             />
           </Field>
-          <Field label="Vehicle category (optional)">
-            <input
+          <Field label="Vehicle category">
+            <select
               className="input-field"
-              maxLength={100}
+              required
               value={form.vehicleCategory}
               onChange={(event) => setField("vehicleCategory", event.target.value)}
-            />
+            >
+              <option value="">Choose a vehicle</option>
+              <option value="bicycle">Bicycle · up to 15 kg</option>
+              <option value="motorbike">Motorbike · up to 30 kg</option>
+              <option value="van">Van · up to 1,500 kg</option>
+              <option value="truck">Truck · up to 20,000 kg</option>
+            </select>
           </Field>
         </section>
 

@@ -16,7 +16,7 @@ export type DriverVerificationStatus =
   | "suspended";
 export type AvailabilityStatus = "online" | "offline" | "busy";
 export type TripStatus =
-  | "requested" | "pending_negotiation" | "awaiting_operator" | "counteroffered"
+  | "requested" | "available" | "pending_negotiation" | "awaiting_operator" | "counteroffered"
   | "awaiting_driver" | "driver_assigned" | "pickup_in_progress" | "accepted"
   | "arrived" | "picked_up" | "in_transit" | "in_progress" | "delivered"
   | "completed" | "cancelled";
@@ -45,6 +45,11 @@ export interface Driver {
   age?: number | null;
   vehicle_category?: string | null;
   vehicle_plate?: string | null;
+  verification_submitted_at?: string | null;
+  verification_reviewed_at?: string | null;
+  verification_reviewed_by?: number | null;
+  verification_rejection_reason?: string | null;
+  document_submission_dates?: Partial<Record<"passport_photo" | "licence_front" | "licence_back" | "vehicle_photo", string | null>>;
   documents_submitted?: {
     passport_photo?: boolean;
     licence_front?: boolean;
@@ -68,7 +73,8 @@ export interface Trip {
   customer_id: number | null;
   order_reference: string | null;
   order_type: "ride" | "parcel";
-  vehicle_type?: "trailer" | "van" | "motorbike" | null;
+  vehicle_type?: "truck" | "van" | "motorbike" | "bicycle" | "trailer" | null;
+  required_vehicle_category?: "bicycle" | "motorbike" | "van" | "truck" | null;
   pickup_location: string;
   destination: string;
   pickup_latitude: number | null;
@@ -90,6 +96,8 @@ export interface Trip {
   negotiation_status: string | null;
   negotiations?: ParcelNegotiation[];
   confirmed_at: string | null;
+  quest_published_at?: string | null;
+  can_accept?: boolean;
   has_negotiation?: boolean;
   parcel_photo_url: string | null;
   route_duration_seconds: number | null;
@@ -182,6 +190,10 @@ export interface Notification {
   title: string;
   message: string | null;
   notification_type: NotificationType;
+  event_type?: string | null;
+  resource_type?: string | null;
+  resource_id?: number | null;
+  payload?: Record<string, unknown> | null;
   read_at: string | null;
   created_at: string;
 }
@@ -229,6 +241,7 @@ export interface PaginatedResponse<T> {
   pages: number;
   has_next: boolean;
   has_prev: boolean;
+  unread_count?: number;
 }
 
 export interface AuthTokens {

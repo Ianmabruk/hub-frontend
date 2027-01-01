@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "@/api/base";
+import { useAuthStore } from "@/state/authStore";
 
 export async function apiRequest(
   input: RequestInfo | URL,
@@ -21,27 +22,28 @@ export async function apiRequest(
   let res = await fetch(input.toString(), { ...init, headers });
 
   if (res.status === 401 && token) {
-    try {
-      const refresh = localStorage.getItem("zd_refresh_token");
-      if (refresh) {
-        const rr = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${refresh}`,
-          },
-        });
-        if (rr.ok) {
-          const responseBody = await rr.json();
-          const data = responseBody?.data ?? responseBody;
-          if (data?.access_token) {
-            localStorage.setItem("zd_access_token", data.access_token);
-            headers["Authorization"] = `Bearer ${data.access_token}`;
-            res = await fetch(input.toString(), { ...init, headers });
-          }
+    let refreshed = false;
+    const refresh = localStorage.getItem("zd_refresh_token");
+    if (refresh) {
+      const rr = await fetch(`${API_BASE_URL}/v1/auth/refresh`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${refresh}`,
+        },
+      });
+      if (rr.ok) {
+        const responseBody = await rr.json();
+        const data = responseBody?.data ?? responseBody;
+        if (data?.access_token) {
+          localStorage.setItem("zd_access_token", data.access_token);
+          headers["Authorization"] = `Bearer ${data.access_token}`;
+          res = await fetch(input.toString(), { ...init, headers });
+          refreshed = true;
         }
       }
-    } catch {}
+    }
+    if (!refreshed || res.status === 401) useAuthStore.getState().clearAuth(true);
   }
   return res;
 }
@@ -79,6 +81,6 @@ export class ApiError extends Error {
 export async function apiJsonPaginated<T = unknown>(
   input: RequestInfo | URL,
   init: RequestInit = {}
-): Promise<{ items: T[]; page: number; per_page: number; total: number; pages: number; has_next: boolean; has_prev: boolean }> {
+): Promise<{ items: T[]; page: number; per_page: number; total: number; pages: number; has_next: boolean; has_prev: boolean; unread_count?: number }> {
   return apiJson(input, init);
 }

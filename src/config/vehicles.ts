@@ -174,10 +174,41 @@ export const VEHICLES: Record<VehicleType, VehicleSpec> = {
       ],
     },
   },
+  bicycle: {
+    type: "bicycle",
+    label: "Bicycle",
+    viewBox: "0 0 360 245",
+    bayBounds: { x: 55, y: 68, width: 108, height: 70 },
+    packingMode: "box-slot",
+    maxWeightKg: 15,
+    maxVolumeM3: 0.05,
+    wheelCenterCoords: [
+      { x: 92, y: 191, radius: 27 },
+      { x: 282, y: 191, radius: 27 },
+    ],
+    rig: {
+      shellBack: [
+        { kind: "rect", x: 51, y: 64, width: 116, height: 78, rx: 6, fill: "#E2E6EA", stroke: "#5D6670", strokeWidth: 3 },
+        { kind: "rect", x: 59, y: 72, width: 100, height: 61, rx: 3, fill: "#F2F4F6" },
+        { kind: "line", x1: 60, y1: 130, x2: 158, y2: 130, stroke: "#8B949D", strokeWidth: 2 },
+      ],
+      shellGlass: [
+        { kind: "path", d: "M54 67h110v72H54z", fill: "#A7CCDC", fillOpacity: 0.28, stroke: "#65717B", strokeWidth: 2 },
+        { kind: "path", d: "M62 73h44l-29 63H62z", fill: "#FFFFFF", fillOpacity: 0.15 },
+      ],
+      shellForeground: [
+        { kind: "path", d: "m92 191 65-72 57 72H92l40 0 25-72 38 0 19 72 68 0m-111-72-26-24m61 0 22 3", fill: "none", stroke: "#343A41", strokeWidth: 6, lineJoin: "round", lineCap: "round" },
+        { kind: "line", x1: 157, y1: 119, x2: 149, y2: 105, stroke: "#343A41", strokeWidth: 6 },
+        { kind: "line", x1: 241, y1: 96, x2: 267, y2: 96, stroke: "#343A41", strokeWidth: 5 },
+        { kind: "line", x1: 130, y1: 106, x2: 163, y2: 106, stroke: "#343A41", strokeWidth: 5 },
+      ],
+    },
+  },
 };
 
 export function resolveVehicleType(vehicleCategory?: string | null): VehicleType {
   const category = vehicleCategory?.toLowerCase() || "";
+  if (category === "bicycle" || category === "bike") return "bicycle";
   if (/motor|bike|motorcycle/.test(category)) return "motorbike";
   if (/truck|trailer|lorry/.test(category)) return "trailer";
   return "van";

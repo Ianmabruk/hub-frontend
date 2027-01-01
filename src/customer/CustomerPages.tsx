@@ -47,6 +47,12 @@ const TRACKING_STEPS = [
   ["in_transit", "On the way"],
   ["delivered", "Delivered"],
 ] as const;
+const DELIVERY_VEHICLES = [
+  { value: "bicycle", label: "Bicycle", capacityKg: 15 },
+  { value: "motorbike", label: "Motorbike", capacityKg: 30 },
+  { value: "van", label: "Van", capacityKg: 1500 },
+  { value: "truck", label: "Truck", capacityKg: 20000 },
+] as const;
 
 export function CustomerHomePage() {
   const { user } = useAuth();
@@ -118,6 +124,7 @@ export function ParcelBookingPage() {
   const [destination, setDestination] = useState<Point>(EMPTY_POINT);
   const [quote, setQuote] = useState<DeliveryQuote | null>(null);
   const [category, setCategory] = useState<string>("");
+  const [requiredVehicleCategory, setRequiredVehicleCategory] = useState<ParcelOrderInput["required_vehicle_category"]>();
   const [weight, setWeight] = useState("");
   const [description, setDescription] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -267,6 +274,11 @@ export function ParcelBookingPage() {
   const validateParcel = () => {
     if (!category) return "Choose a parcel category.";
     if (!Number.isFinite(Number(weight)) || Number(weight) <= 0) return "Enter a parcel weight greater than zero.";
+    if (!requiredVehicleCategory) return "Choose the required delivery vehicle.";
+    const selectedVehicle = DELIVERY_VEHICLES.find(({ value }) => value === requiredVehicleCategory);
+    if (!selectedVehicle || Number(weight) > selectedVehicle.capacityKg) {
+      return "Choose a vehicle with enough capacity for this parcel.";
+    }
     if (photoFile && photoFile.size > 10 * 1024 * 1024) return "Choose a parcel photo smaller than 10 MB.";
     return null;
   };
@@ -314,6 +326,7 @@ export function ParcelBookingPage() {
       quote_token: quote.quote_token,
       idempotency_key: idempotencyKey.current,
       parcel_category: category,
+      required_vehicle_category: requiredVehicleCategory,
       parcel_weight_kg: Number(weight),
       parcel_description: description.trim() || undefined,
       is_fragile: fragile || category === "fragile",
@@ -391,6 +404,27 @@ export function ParcelBookingPage() {
                     <span className="mb-1.5 block text-[10px] font-semibold text-[#515965]">Parcel Weight (kg)</span>
                     <input type="number" min="0.01" step="0.1" inputMode="decimal" value={weight} onChange={(event) => setWeight(event.target.value)} className="input-field" placeholder="e.g. 0.5" />
                   </label>
+                  <fieldset className="mt-4">
+                    <legend className="mb-2 text-[10px] font-semibold text-[#515965]">Required delivery vehicle</legend>
+                    <div className="grid grid-cols-2 gap-2">
+                      {DELIVERY_VEHICLES.map(({ value, label, capacityKg }) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={requiredVehicleCategory === value}
+                          onClick={() => setRequiredVehicleCategory(value)}
+                          className={`rounded-xl border px-3 py-2 text-left transition ${
+                            requiredVehicleCategory === value
+                              ? "border-[#F5A623] bg-[#FFF8E9]"
+                              : "border-[#ECEEF2] bg-white hover:bg-[#F8F9FB]"
+                          }`}
+                        >
+                          <span className="block text-[10px] font-bold text-[#111315]">{label}</span>
+                          <span className="mt-0.5 block text-[9px] text-[#737B86]">Up to {capacityKg.toLocaleString()} kg</span>
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
                   <label className="mt-3 block">
                     <span className="mb-1.5 block text-[10px] font-semibold text-[#515965]">Parcel description <span className="font-normal text-[#9299A3]">(optional)</span></span>
                     <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={4000} rows={3} className="input-field resize-y" placeholder="Describe the contents for your driver" />
@@ -437,6 +471,7 @@ export function ParcelBookingPage() {
                     <div className="grid grid-cols-2 gap-3 border-t border-[#E8EAED] pt-3">
                       <SummaryItem label="Parcel" value={categoryLabel(category)} />
                       <SummaryItem label="Weight" value={`${weight} kg`} />
+                      <SummaryItem label="Vehicle" value={requiredVehicleCategory || "—"} />
                       <SummaryItem label="Sender" value={`${senderName} · ${senderPhone}`} />
                       <SummaryItem label="Recipient" value={`${recipientName} · ${recipientPhone}`} />
                     </div>
@@ -635,6 +670,7 @@ function TrackingDetail({ order, negotiation, driverName, onRetryRoute }: {
   ], [order]);
   const normalizedStatus: Trip["trip_status"] = ({
     requested: "pending_negotiation",
+    available: "awaiting_driver",
     accepted: "driver_assigned",
     arrived: "pickup_in_progress",
     in_progress: "in_transit",
@@ -746,16 +782,17 @@ function CustomerNegotiationPanel({ order, negotiation }: {
       ]);
     },
   });
-  const confirmDriver = useMutation({
+  const publishQuest = useMutation({
     mutationFn: () => {
-      if (selectedNegotiation.id == null) throw new Error("A driver offer must be selected before confirmation.");
-      return customerApi.confirmDriver(order.id, selectedNegotiation.id);
+      if (selectedNegotiation.id == null) throw new Error("An agreed price must be selected before publishing.");
+      return customerApi.publishQuest(order.id, selectedNegotiation.id);
     },
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["customer", "order", order.id] }),
         queryClient.invalidateQueries({ queryKey: ["customer", "track", order.order_reference] }),
         queryClient.invalidateQueries({ queryKey: ["customer", "orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["customer", "notifications"] }),
       ]);
     },
   });
@@ -827,23 +864,28 @@ function CustomerNegotiationPanel({ order, negotiation }: {
           <button type="button" onClick={() => mutation.mutate({ action: "reject" })} disabled={mutation.isPending} className="w-full py-2 text-[10px] font-semibold text-red-700">Reject offer</button>
         </div>
       )}
-      {isOpen && selectedNegotiation.status === "agreed" && !order.driver_id && (
+      {isOpen && order.trip_status === "requested" && selectedNegotiation.status === "agreed" && !order.driver_id && (
         <div className="mt-3 rounded-[14px] border border-[#F2D9A9] bg-[#FFFCF5] p-3">
           <p className="text-[10px] font-semibold text-[#78520E]">
-            The price is agreed. Confirm this driver to assign the delivery.
+            The price is agreed. Publish the request so an eligible, verified driver can accept it.
           </p>
           <button
             type="button"
-            onClick={() => confirmDriver.mutate()}
-            disabled={confirmDriver.isPending || selectedNegotiation.id == null}
+            onClick={() => publishQuest.mutate()}
+            disabled={publishQuest.isPending || selectedNegotiation.id == null}
             className="brand-btn mt-3 min-h-10 w-full py-2 text-[10px]"
           >
-            {confirmDriver.isPending ? "Confirming driver…" : "Confirm driver & assign"}
+            {publishQuest.isPending ? "Publishing quest…" : "Publish delivery quest"}
           </button>
         </div>
       )}
+      {order.trip_status === "available" && (
+        <p role="status" className="mt-3 rounded-[14px] border border-green-100 bg-green-50 p-3 text-[10px] text-green-800">
+          Your agreed-price request is published. The first eligible verified driver to accept will be assigned.
+        </p>
+      )}
       {mutation.error && <p role="alert" className="mt-2 text-[10px] text-red-700">{mutation.error.message}</p>}
-      {confirmDriver.error && <p role="alert" className="mt-2 text-[10px] text-red-700">{confirmDriver.error.message}</p>}
+      {publishQuest.error && <p role="alert" className="mt-2 text-[10px] text-red-700">{publishQuest.error.message}</p>}
 
       {selectedNegotiation.history.length > 0 && (
         <ol className="mt-4 space-y-2 border-t border-[#ECEEF2] pt-3">

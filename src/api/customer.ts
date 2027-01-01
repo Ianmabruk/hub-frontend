@@ -45,6 +45,7 @@ export interface ParcelOrderInput {
   destination_place_id: string;
   quote_token: string;
   idempotency_key: string;
+  required_vehicle_category?: "bicycle" | "motorbike" | "van" | "truck";
   parcel_category: string;
   parcel_weight_kg: number;
   parcel_description?: string;
@@ -89,6 +90,11 @@ export const customerApi = {
     }),
   confirmDriver: (id: number, negotiationId: number) =>
     apiJson<{ order: Trip; negotiation: ParcelNegotiation }>(`${BASE}/orders/${id}/confirm-driver`, {
+      method: "POST",
+      body: JSON.stringify({ negotiation_id: negotiationId }),
+    }),
+  publishQuest: (id: number, negotiationId: number) =>
+    apiJson<{ order: Trip; negotiation: ParcelNegotiation }>(`${BASE}/orders/${id}/publish`, {
       method: "POST",
       body: JSON.stringify({ negotiation_id: negotiationId }),
     }),

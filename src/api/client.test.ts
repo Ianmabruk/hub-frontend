@@ -55,4 +55,22 @@ describe("API response handling", () => {
       body: { error: "invalid_credentials" },
     } satisfies Partial<ApiError>);
   });
+
+  it("surfaces refresh network failures without clearing the stored session", async () => {
+    const storage = {
+      getItem: vi.fn((key: string) => key === "zd_access_token" ? "expired-token" : "refresh-token"),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    };
+    vi.stubGlobal("localStorage", storage);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ message: "Expired" }), { status: 401 }))
+        .mockRejectedValueOnce(new TypeError("Refresh service is unavailable")),
+    );
+
+    await expect(apiJson("/api/v1/example")).rejects.toThrow("Refresh service is unavailable");
+    expect(storage.removeItem).not.toHaveBeenCalled();
+  });
 });

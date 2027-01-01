@@ -7,7 +7,7 @@ interface CargoLoadItem {
 }
 
 interface CargoLoadRevealProps {
-  vehicleType?: "truck" | "van" | "motorbike";
+  vehicleType?: "truck" | "van" | "motorbike" | "bicycle";
   orderId?: string;
   customerName?: string;
   agreedPrice?: number;

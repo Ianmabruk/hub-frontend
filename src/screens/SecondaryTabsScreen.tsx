@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ArrowDownToLine, ArrowRight, Bell, Check, LogOut, MapPin, Package, Save, Wallet } from "lucide-react";
+import { AlertCircle, ArrowDownToLine, ArrowRight, Bell, Check, LocateFixed, LogOut, MapPin, Package, Save, Wallet } from "lucide-react";
 import { CityMapCanvas } from "@/components/CityMapCanvas";
 import CargoLoadReveal from "@/components/CargoLoadReveal";
 import { EarningsBarChart } from "@/components/EarningsBarChart";
@@ -53,6 +53,8 @@ function DrivePage() {
   const [dismissedRevealTripId, setDismissedRevealTripId] = useState<number | null>(null);
   const [offerPrices, setOfferPrices] = useState<Record<number, string>>({});
   const [counterPrices, setCounterPrices] = useState<Record<number, string>>({});
+  const [driverLocation, setDriverLocation] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const dashboard = useQuery({ queryKey: ["driver", "dashboard"], queryFn: () => driverApi.dashboard() });
   const status = dashboard.data?.driver.availability_status || "offline";
   const online = status === "online";
@@ -63,7 +65,7 @@ function DrivePage() {
     refetchInterval: 15000,
   });
   const activeTrips = (trips.data?.items || []).filter((trip) =>
-    trip.order_type === "parcel" && !["completed", "delivered", "cancelled"].includes(trip.trip_status)
+    trip.order_type === "parcel" && !["completed", "cancelled"].includes(trip.trip_status)
   );
   const activeTrip = activeTrips[0];
   const vehicleType = resolveVehicleType(dashboard.data?.driver.vehicle_category);
@@ -85,7 +87,50 @@ function DrivePage() {
     queryKey: ["driver", "available-trips"],
     queryFn: () => driverApi.availableTrips({ per_page: 20 }),
     enabled: !!dashboard.data,
-    refetchInterval: dashboard.data ? 15000 : false,
+    refetchInterval: dashboard.data ? 5000 : false,
+  });
+  const deliveryQuests = useQuery({
+    queryKey: ["driver", "delivery-quests"],
+    queryFn: () => driverApi.deliveryQuests({ per_page: 50 }),
+    enabled: approved,
+    refetchInterval: approved ? 5000 : false,
+  });
+  const acceptDeliveryQuest = useMutation({
+    mutationFn: (tripId: number) => driverApi.acceptDeliveryQuest(tripId),
+    onSuccess: async (result) => {
+      setAcceptedTrip(result.trip);
+      setDismissedRevealTripId(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["driver", "delivery-quests"] }),
+        queryClient.invalidateQueries({ queryKey: ["driver", "trips"] }),
+        queryClient.invalidateQueries({ queryKey: ["driver", "dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["driver", "notifications"] }),
+      ]);
+    },
+  });
+  const locateDriver = () => {
+    setLocationError(null);
+    if (!navigator.geolocation) {
+      setLocationError("Location is unavailable. You can still browse and accept quests.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => setDriverLocation({ latitude: coords.latitude, longitude: coords.longitude }),
+      () => setLocationError("Location access was denied. You can still browse and accept quests."),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+    );
+  };
+  const sortedDeliveryQuests = [...(deliveryQuests.data?.items || [])].sort((first, second) => {
+    if (driverLocation) {
+      const firstDistance = distanceToPickupKm(driverLocation, first);
+      const secondDistance = distanceToPickupKm(driverLocation, second);
+      if (firstDistance != null && secondDistance != null && firstDistance !== secondDistance) {
+        return firstDistance - secondDistance;
+      }
+      if (firstDistance != null && secondDistance == null) return -1;
+      if (firstDistance == null && secondDistance != null) return 1;
+    }
+    return Date.parse(second.quest_published_at || second.created_at) - Date.parse(first.quest_published_at || first.created_at);
   });
   const negotiations = useQuery({
     queryKey: ["driver", "negotiations"],
@@ -421,6 +466,65 @@ function DrivePage() {
 
       {dashboard.data && (
         <section className="lg:col-span-12">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <SectionHeading title="Delivery quests" subtitle="Agreed-price parcel deliveries · first eligible driver to accept gets assigned" />
+            <button type="button" onClick={locateDriver} className="outline-btn min-h-9 px-3 py-2 text-[10px]">
+              <LocateFixed size={14} /> {driverLocation ? "Location enabled" : "Sort by distance"}
+            </button>
+          </div>
+          {locationError && <p role="status" className="mb-3 text-[10px] text-[#737B86]">{locationError}</p>}
+          {deliveryQuests.error && <ErrorBanner message={deliveryQuests.error.message} />}
+          {deliveryQuests.isLoading ? <LoadingCard /> : sortedDeliveryQuests.length ? (
+            <div className="grid gap-2.5 xl:grid-cols-2">
+              {sortedDeliveryQuests.map((trip) => {
+                const distanceKm = driverLocation ? distanceToPickupKm(driverLocation, trip) : null;
+                return (
+                  <article key={trip.id} className="rounded-[19px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)]">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#A06C11]">{trip.order_reference}</p>
+                        <p className="mt-1 truncate text-xs font-extrabold text-[#111315]">{trip.pickup_location}</p>
+                        <p className="mt-1 truncate text-[10px] text-[#737B86]">To {trip.destination}</p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-[#FFF3D9] px-3 py-1.5 text-[10px] font-extrabold text-[#111315]">
+                        KSh {(trip.agreed_delivery_fee_ksh ?? 0).toLocaleString("en-KE")}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[9px] text-[#737B86]">
+                      <span>{trip.distance_miles?.toFixed(2)} road mi</span>
+                      <span>{trip.parcel_category?.replace(/_/g, " ")}</span>
+                      <span>{trip.parcel_weight_kg} kg</span>
+                      <span>{trip.required_vehicle_category || "Any eligible vehicle"}</span>
+                      {distanceKm != null && <span>{distanceKm.toFixed(1)} km away</span>}
+                    </div>
+                    <p className="mt-2 border-t border-[#F0F1F4] pt-2 text-[9px] text-[#515965]">
+                      Customer contact details and handoff instructions are shared after assignment.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => acceptDeliveryQuest.mutate(trip.id)}
+                      disabled={!online || !trip.can_accept || acceptDeliveryQuest.isPending}
+                      className="brand-btn mt-3 min-h-10 w-full py-2 text-[10px] disabled:opacity-50"
+                    >
+                      {acceptDeliveryQuest.isPending && acceptDeliveryQuest.variables === trip.id
+                        ? "Accepting quest…"
+                        : online
+                          ? "Accept delivery quest"
+                          : "Go online to accept"}
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <EmptyCard icon={<Package size={18} />} title="No delivery quests available" message="Published agreed-price parcel deliveries matching your approved vehicle will appear here." />
+          )}
+          {acceptDeliveryQuest.error && <div className="mt-3"><ErrorBanner message={acceptDeliveryQuest.error.message} /></div>}
+        </section>
+      )}
+
+      {dashboard.data && (
+        <section className="lg:col-span-12">
           <SectionHeading
             title="Available parcel deliveries"
             subtitle={!online
@@ -584,6 +688,8 @@ function InboxPage() {
   const notifications = useQuery({
     queryKey: ["driver", "notifications"],
     queryFn: () => driverApi.notifications({ per_page: 30 }),
+    refetchInterval: 5000,
+    refetchIntervalInBackground: false,
   });
   const markRead = useMutation({
     mutationFn: (id: number) => driverApi.markNotificationRead(id),
@@ -680,6 +786,22 @@ function AccountPage({ onLogout }: { onLogout: () => void }) {
       </button>
     </div>
   );
+}
+
+function distanceToPickupKm(
+  origin: { latitude: number; longitude: number },
+  trip: Trip,
+): number | null {
+  if (trip.pickup_latitude == null || trip.pickup_longitude == null) return null;
+  const toRadians = (degrees: number) => degrees * Math.PI / 180;
+  const earthRadiusKm = 6371;
+  const latitudeDelta = toRadians(trip.pickup_latitude - origin.latitude);
+  const longitudeDelta = toRadians(trip.pickup_longitude - origin.longitude);
+  const haversine = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(toRadians(origin.latitude))
+    * Math.cos(toRadians(trip.pickup_latitude))
+    * Math.sin(longitudeDelta / 2) ** 2;
+  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
 }
 
 function TripRow({ trip }: { trip: Trip }) {

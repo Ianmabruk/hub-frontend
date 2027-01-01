@@ -20,8 +20,11 @@ export const adminApi = {
     apiJson<{ driver: any }>(`${BASE}/drivers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   approveDriver: (id: number) =>
     apiJson<{ driver: any }>(`${BASE}/drivers/${id}/approve`, { method: "POST" }),
-  rejectDriver: (id: number) =>
-    apiJson<{ driver: any }>(`${BASE}/drivers/${id}/reject`, { method: "POST" }),
+  rejectDriver: (id: number, reason: string) =>
+    apiJson<{ driver: any }>(`${BASE}/drivers/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
   suspendDriver: (id: number) =>
     apiJson<{ driver: any }>(`${BASE}/drivers/${id}/suspend`, { method: "POST" }),
   trips: (params?: { page?: number; per_page?: number }) => {

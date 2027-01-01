@@ -14,6 +14,11 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  adminLogin: (body: { email: string; password: string }) =>
+    apiJson(`${BASE}/admin/login`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   logout: () =>
     apiRequest(`${BASE}/logout`, { method: "POST" }).then(() => {}),
   refresh: () => apiJson<{ access_token: string }>(`${BASE}/refresh`, { method: "POST" }),

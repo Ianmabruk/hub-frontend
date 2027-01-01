@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 
 const VEHICLE_CONFIG = {
-  truck: { label: "Truck", maxWeightKg: 5000, maxSlots: 12, cols: 4, rows: 3 },
+  truck: { label: "Truck", maxWeightKg: 20000, maxSlots: 12, cols: 4, rows: 3 },
   van: { label: "Van", maxWeightKg: 1500, maxSlots: 9, cols: 3, rows: 3 },
-  motorbike: { label: "Motorbike", maxWeightKg: 120, maxSlots: 4, cols: 2, rows: 2 },
+  motorbike: { label: "Motorbike", maxWeightKg: 30, maxSlots: 4, cols: 2, rows: 2 },
+  bicycle: { label: "Bicycle", maxWeightKg: 15, maxSlots: 2, cols: 2, rows: 1 },
 };
 
 export default function CargoLoadReveal({
@@ -228,6 +229,23 @@ export default function CargoLoadReveal({
                       <circle cx={cx} cy="146" r="11" fill="#CBD5E1" />
                     </g>
                   ))}
+                </svg>
+              )}
+              {vehicleType === "bicycle" && (
+                <svg viewBox="0 0 420 190" style={{ width: "100%", height: "auto", display: "block" }} role="img" aria-label="Bicycle cargo loading illustration">
+                  <ellipse cx="210" cy="172" rx="145" ry="8" fill="rgba(15,23,42,0.12)" />
+                  <rect x="62" y="38" width="116" height="76" rx="8" fill="#431407" stroke="#EA580C" strokeWidth="3" />
+                  {renderCargoBoxes(67, 43, 106, 66)}
+                  {renderFreeSpace(67 + (106 * targetPercent) / 100, 43, (106 * freePercent) / 100, 66, 2)}
+                  <rect x="62" y="38" width="116" height="76" rx="8" fill="#F97316" style={{ opacity: xrayOpen ? 0.14 : 0.96, transition: "opacity 0.8s ease", pointerEvents: "none" }} />
+                  {[104, 306].map((cx) => (
+                    <g key={cx}>
+                      <circle cx={cx} cy="150" r="24" fill="#0F172A" />
+                      <circle cx={cx} cy="150" r="11" fill="#CBD5E1" />
+                    </g>
+                  ))}
+                  <path d="M104 150 164 92 211 150 104 150 155 150 164 92 206 92 211 150 276 150M206 92 229 85m-74 65-18-52" fill="none" stroke="#334155" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d="M143 91h42m21 0h31" fill="none" stroke="#0F172A" strokeWidth="6" strokeLinecap="round" />
                 </svg>
               )}
             </div>

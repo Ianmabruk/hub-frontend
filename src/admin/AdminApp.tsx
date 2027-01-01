@@ -12,6 +12,7 @@ import { IntegrationsSettings } from "@/admin/pages/IntegrationsSettings";
 import { AdminUsers } from "@/admin/pages/AdminUsers";
 import { AuditLogs } from "@/admin/pages/AuditLogs";
 import { useAuth } from "@/hooks/useAuth";
+import { AdminLoginPage } from "@/admin/pages/AdminLoginPage";
 
 export function AdminApp() {
   const { hydrated, accessToken, user } = useAuth();
@@ -22,7 +23,13 @@ export function AdminApp() {
   const isAdmin = Boolean(user && String(user.role).includes("admin"));
 
   if (!accessToken || !isAdmin) {
-    return <Navigate to="/auth" replace />;
+    return location.pathname === "/admin/login"
+      ? <AdminLoginPage />
+      : <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
+  }
+
+  if (location.pathname === "/admin/login") {
+    return <Navigate to="/admin/overview" replace />;
   }
 
   return (

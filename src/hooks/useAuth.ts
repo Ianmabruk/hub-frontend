@@ -1,5 +1,6 @@
 import { useAuthStore } from "@/state/authStore";
 import { authApi } from "@/api/auth";
+import { ApiError } from "@/api/client";
 import { useEffect, useState } from "react";
 
 export function useAuth() {
@@ -10,11 +11,10 @@ export function useAuth() {
     const token = localStorage.getItem("zd_access_token");
     if (token) {
       authApi.me().then((result: any) => {
-        store.setAuth(result.user, result.driver || null, token, localStorage.getItem("zd_refresh_token") || "");
-      }).catch(() => {
-        localStorage.removeItem("zd_access_token");
-        localStorage.removeItem("zd_refresh_token");
-        store.clearAuth();
+        const currentToken = localStorage.getItem("zd_access_token") || token;
+        store.setAuth(result.user, result.driver || null, currentToken, localStorage.getItem("zd_refresh_token") || "");
+      }).catch((error: unknown) => {
+        store.clearAuth(error instanceof ApiError && error.status === 401);
       }).finally(() => setHydrated(true));
     } else {
       setHydrated(true);
@@ -23,23 +23,23 @@ export function useAuth() {
 
   const login = async (email: string, password: string) => {
     const result: any = await authApi.login({ email, password });
-    localStorage.setItem("zd_access_token", result.access_token);
-    localStorage.setItem("zd_refresh_token", result.refresh_token);
     store.setAuth(result.user, result.driver || null, result.access_token, result.refresh_token);
+    return result;
+  };
+
+  const loginAdmin = async (email: string, password: string) => {
+    const result: any = await authApi.adminLogin({ email, password });
+    store.setAuth(result.user, null, result.access_token, result.refresh_token);
     return result;
   };
 
   const register = async (body: { email: string; password: string; full_name: string; phone_number?: string; role?: "driver" | "customer" }) => {
     const result: any = await authApi.register(body);
-    localStorage.setItem("zd_access_token", result.access_token);
-    localStorage.setItem("zd_refresh_token", result.refresh_token);
     store.setAuth(result.user, result.driver || null, result.access_token, result.refresh_token);
     return result;
   };
 
   const logout = () => {
-    localStorage.removeItem("zd_access_token");
-    localStorage.removeItem("zd_refresh_token");
     store.clearAuth();
   };
 
@@ -47,6 +47,7 @@ export function useAuth() {
     ...store,
     hydrated,
     login,
+    loginAdmin,
     register,
     logout,
   };

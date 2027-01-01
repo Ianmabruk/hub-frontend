@@ -91,6 +91,9 @@ describe("DriverVerificationScreen", () => {
     expect((submitButton as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("checkbox"));
     expect((submitButton as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.change(screen.getByLabelText("Vehicle category"), {
+      target: { value: "motorbike" },
+    });
     fireEvent.click(submitButton);
 
     expect(await screen.findByText("Your application is under review")).toBeTruthy();
