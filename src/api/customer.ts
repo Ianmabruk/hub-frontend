@@ -77,7 +77,7 @@ export const customerApi = {
   }),
   createOrder: (order: ParcelOrderInput) => apiJson<{ order: Trip; negotiation: ParcelNegotiation }>(`${BASE}/orders`, {
     method: "POST",
-    body: JSON.stringify(order),
+    body: JSON.stringify({ ...order, negotiation_workflow: "marketplace" }),
   }),
   negotiate: (id: number, body: {
     action: "accept" | "counteroffer" | "reject";
