@@ -83,9 +83,14 @@ export interface Trip {
   rate_per_mile_ksh: number | null;
   delivery_fee_ksh: number | null;
   original_delivery_fee_ksh: number | null;
+  proposed_price_ksh: number | null;
+  minimum_delivery_fee_ksh: number | null;
+  maximum_delivery_fee_ksh: number | null;
   agreed_delivery_fee_ksh: number | null;
   negotiation_status: string | null;
+  negotiations?: ParcelNegotiation[];
   confirmed_at: string | null;
+  has_negotiation?: boolean;
   parcel_photo_url: string | null;
   route_duration_seconds: number | null;
   route_polyline: string | null;
@@ -108,19 +113,27 @@ export interface ParcelNegotiationEvent {
   id: number;
   actor_user_id: number | null;
   actor_name: string | null;
-  actor_role: "customer" | "operator";
-  action: "offer" | "counteroffer" | "accept" | "reject";
+  actor_role: "customer" | "driver" | "operator";
+  action: "offer" | "counteroffer" | "accept" | "reject" | "withdraw";
   amount_ksh: number | null;
   offer_event_id: number | null;
+  recipient_role?: "customer" | "driver" | "operator" | null;
+  status?: string;
   created_at: string;
 }
 
 export interface ParcelNegotiation {
+  id: number | null;
+  driver_id?: number | null;
+  driver_name?: string | null;
   status: string | null;
   current_offer: ParcelNegotiationEvent | null;
-  current_offer_accepted_by: Array<"customer" | "operator">;
-  awaiting_role: "customer" | "operator" | null;
+  current_offer_accepted_by: Array<"customer" | "driver" | "operator">;
+  awaiting_role: "customer" | "driver" | "operator" | null;
   agreed_price_ksh: number | null;
+  initial_offer_ksh?: number | null;
+  minimum_price_ksh?: number | null;
+  maximum_price_ksh?: number | null;
   history: ParcelNegotiationEvent[];
 }
 

@@ -67,7 +67,7 @@ export function CustomerHomePage() {
             <button type="button" onClick={() => navigate("/customer/send")} className="brand-btn mt-6 min-h-12">
               <Package size={17} /> Send a Parcel <ArrowRight size={16} />
             </button>
-            <p className="mt-3 text-[10px] text-white/45">KSh 100 per started driving mile · No weight surcharge</p>
+            <p className="mt-3 text-[10px] text-white/45">Route-based pricing · No weight surcharge</p>
           </div>
           <div aria-hidden="true" className="absolute -bottom-28 -right-20 h-80 w-80 rounded-full border border-white/10 bg-white/[0.03]">
             <div className="absolute inset-8 rounded-full border border-white/10" />
@@ -298,8 +298,12 @@ export function ParcelBookingPage() {
       setFormError("Recalculate the route before placing your order.");
       return;
     }
-    if (!Number.isInteger(Number(proposedPrice)) || Number(proposedPrice) < 1 || Number(proposedPrice) > 1_000_000) {
-      setFormError("Enter a whole-number offer between KSh 1 and KSh 1,000,000.");
+    if (
+      !Number.isInteger(Number(proposedPrice))
+      || Number(proposedPrice) < quote.minimum_delivery_fee_ksh
+      || Number(proposedPrice) > quote.maximum_delivery_fee_ksh
+    ) {
+      setFormError(`Your offer must be between KSh ${quote.minimum_delivery_fee_ksh} and KSh ${quote.maximum_delivery_fee_ksh}.`);
       return;
     }
     if (!idempotencyKey.current) idempotencyKey.current = createRequestKey();
@@ -426,7 +430,7 @@ export function ParcelBookingPage() {
               {step === 3 && quote && (
                 <form onSubmit={submitOrder}>
                   <h2 className="text-base font-extrabold text-[#111315]">Review your delivery request</h2>
-                  <p className="mt-1 text-xs text-[#737B86]">The initial price is calculated from the signed Google Maps route. You can make an offer for the operator to review.</p>
+                  <p className="mt-1 text-xs text-[#737B86]">The initial price is calculated from the verified Google Maps route. Drivers can counter within the 10% price range.</p>
                   <div className="mt-4 space-y-3 rounded-[18px] bg-[#F8F9FB] p-4">
                     <SummaryRoute label="Pickup" address={pickup.address} marker="P" />
                     <SummaryRoute label="Delivery" address={destination.address} marker="D" />
@@ -442,13 +446,16 @@ export function ParcelBookingPage() {
                   <div className="mt-4 rounded-[18px] border border-[#ECEEF2] bg-white p-4">
                     <div className="flex items-center justify-between text-[11px] text-[#737B86]"><span>Actual road distance</span><span className="font-semibold text-[#111315]">{Number(quote.distance_miles).toFixed(2)} mi</span></div>
                     <div className="mt-2 flex items-center justify-between text-[11px] text-[#737B86]"><span>Billable distance</span><span className="font-semibold text-[#111315]">{quote.billable_miles} {quote.billable_miles === 1 ? "mile" : "miles"}</span></div>
-                    <div className="mt-2 flex items-center justify-between text-[11px] text-[#737B86]"><span>Rate</span><span className="font-semibold text-[#111315]">KSh 100 / started mile</span></div>
+                    <div className="mt-2 flex items-center justify-between text-[11px] text-[#737B86]"><span>Rate</span><span className="font-semibold text-[#111315]">KSh {quote.rate_per_mile_ksh} / started mile</span></div>
                     <div className="my-3 border-t border-dashed border-[#ECEEF2]" />
                     <div className="flex items-center justify-between"><span className="text-xs font-bold text-[#111315]">Calculated price</span><span className="text-lg font-extrabold tracking-tight text-[#111315]">{formatKsh(quote.delivery_fee_ksh)}</span></div>
                     <p className="mt-1 text-[9px] text-[#9299A3]">About {formatDuration(quote.duration_seconds)} by road · No extra weight fee</p>
                     <label className="mt-4 block border-t border-[#ECEEF2] pt-3">
                       <span className="mb-1.5 block text-[10px] font-semibold text-[#515965]">Your offer (KSh)</span>
-                      <input type="number" min="1" max="1000000" step="1" inputMode="numeric" value={proposedPrice} onChange={(event) => setProposedPrice(event.target.value)} className="input-field" required />
+                      <input type="number" min={quote.minimum_delivery_fee_ksh} max={quote.maximum_delivery_fee_ksh} step="1" inputMode="numeric" value={proposedPrice} onChange={(event) => setProposedPrice(event.target.value)} className="input-field" required />
+                      <span className="mt-1 block text-[9px] text-[#9299A3]">
+                        Price range: {formatKsh(quote.minimum_delivery_fee_ksh)}–{formatKsh(quote.maximum_delivery_fee_ksh)}
+                      </span>
                     </label>
                   </div>
                   <button type="submit" disabled={orderMutation.isPending} className="brand-btn mt-4 min-h-12 w-full">
@@ -490,7 +497,7 @@ export function ParcelBookingPage() {
                 </div>
                 <span className="rounded-[13px] bg-[#F5A623] px-3 py-2 text-sm font-extrabold text-[#111315]">{formatKsh(quote.delivery_fee_ksh)}</span>
               </div>
-              <p className="mt-2 text-[10px] text-white/55">{quote.billable_miles} billable {quote.billable_miles === 1 ? "mile" : "miles"} · KSh 100 per started mile · {formatDuration(quote.duration_seconds)}</p>
+              <p className="mt-2 text-[10px] text-white/55">{quote.billable_miles} billable {quote.billable_miles === 1 ? "mile" : "miles"} · KSh {quote.rate_per_mile_ksh} per started mile · {formatDuration(quote.duration_seconds)}</p>
             </section>
           ) : (
             <section className="rounded-[20px] border border-[#ECEEF2] bg-white p-4">
@@ -718,12 +725,32 @@ function CustomerNegotiationPanel({ order, negotiation }: {
 }) {
   const queryClient = useQueryClient();
   const [counterAmount, setCounterAmount] = useState("");
-  const currentOffer = negotiation.current_offer;
+  const [selectedNegotiationId, setSelectedNegotiationId] = useState<number | null>(null);
+  const negotiations = order.negotiations?.length ? order.negotiations : [negotiation];
+  const driverNegotiations = negotiations.filter((item) => item.driver_id != null);
+  const selectedNegotiation = negotiations.find((item) => item.id === selectedNegotiationId) || negotiation;
+  const currentOffer = selectedNegotiation.current_offer;
   const isOpen = !order.confirmed_at && order.trip_status !== "cancelled";
-  const canRespond = isOpen && currentOffer?.actor_role === "operator";
+  const canRespond = isOpen && selectedNegotiation.status === "open" && currentOffer?.actor_role === "driver";
   const mutation = useMutation({
     mutationFn: (action: { action: "accept" | "counteroffer" | "reject"; amount_ksh?: number }) =>
-      customerApi.negotiate(order.id, action),
+      customerApi.negotiate(order.id, {
+        ...action,
+        ...(selectedNegotiation.id == null ? {} : { negotiation_id: selectedNegotiation.id }),
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["customer", "order", order.id] }),
+        queryClient.invalidateQueries({ queryKey: ["customer", "track", order.order_reference] }),
+        queryClient.invalidateQueries({ queryKey: ["customer", "orders"] }),
+      ]);
+    },
+  });
+  const confirmDriver = useMutation({
+    mutationFn: () => {
+      if (selectedNegotiation.id == null) throw new Error("A driver offer must be selected before confirmation.");
+      return customerApi.confirmDriver(order.id, selectedNegotiation.id);
+    },
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["customer", "order", order.id] }),
@@ -748,19 +775,45 @@ function CustomerNegotiationPanel({ order, negotiation }: {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-xs font-extrabold text-[#111315]">Price negotiation</h2>
-          <p className="mt-1 text-[10px] text-[#737B86]">Calculated at KSh 100 per started driving mile · weight adds no fee.</p>
+          <p className="mt-1 text-[10px] text-[#737B86]">
+            Calculated at {formatKsh(order.rate_per_mile_ksh ?? 0)} per started driving mile · weight adds no fee.
+          </p>
         </div>
         {order.confirmed_at && <span className="rounded-full bg-green-50 px-2.5 py-1 text-[9px] font-bold text-green-800">Agreed</span>}
       </div>
       {currentOffer ? (
         <div className="mt-3 rounded-[14px] bg-[#F8F9FB] p-3">
-          <p className="text-[9px] text-[#737B86]">Current {currentOffer.actor_role === "customer" ? "customer" : "operator"} offer</p>
+          <p className="text-[9px] text-[#737B86]">
+            {currentOffer.action === "accept"
+              ? "Accepted driver offer"
+              : `Current ${currentOffer.actor_role === "customer" ? "customer" : currentOffer.actor_role} offer`}
+          </p>
           <p className="mt-1 text-lg font-extrabold text-[#111315]">{formatKsh(currentOffer.amount_ksh || 0)}</p>
-          {negotiation.awaiting_role && isOpen && (
-            <p className="mt-1 text-[9px] text-[#737B86]">Awaiting {negotiation.awaiting_role} response.</p>
+          {selectedNegotiation.awaiting_role && isOpen && (
+            <p className="mt-1 text-[9px] text-[#737B86]">Awaiting {selectedNegotiation.awaiting_role} response.</p>
           )}
         </div>
       ) : <p className="mt-3 text-[10px] text-[#737B86]">No offer has been recorded yet.</p>}
+
+      {driverNegotiations.length > 1 && (
+        <div className="mt-3 flex flex-wrap gap-2" aria-label="Driver offers">
+          {driverNegotiations.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={item.id === selectedNegotiation.id}
+              onClick={() => setSelectedNegotiationId(item.id)}
+              className={`rounded-full border px-3 py-1.5 text-[9px] font-semibold ${
+                item.id === selectedNegotiation.id
+                  ? "border-[#F5A623] bg-[#FFF3D9] text-[#78520E]"
+                  : "border-[#ECEEF2] bg-white text-[#515965]"
+              }`}
+            >
+              {item.driver_name || "Driver"} · {formatKsh(item.current_offer?.amount_ksh ?? 0)}
+            </button>
+          ))}
+        </div>
+      )}
 
       {canRespond && (
         <div className="mt-3 space-y-2">
@@ -774,14 +827,30 @@ function CustomerNegotiationPanel({ order, negotiation }: {
           <button type="button" onClick={() => mutation.mutate({ action: "reject" })} disabled={mutation.isPending} className="w-full py-2 text-[10px] font-semibold text-red-700">Reject offer</button>
         </div>
       )}
+      {isOpen && selectedNegotiation.status === "agreed" && !order.driver_id && (
+        <div className="mt-3 rounded-[14px] border border-[#F2D9A9] bg-[#FFFCF5] p-3">
+          <p className="text-[10px] font-semibold text-[#78520E]">
+            The price is agreed. Confirm this driver to assign the delivery.
+          </p>
+          <button
+            type="button"
+            onClick={() => confirmDriver.mutate()}
+            disabled={confirmDriver.isPending || selectedNegotiation.id == null}
+            className="brand-btn mt-3 min-h-10 w-full py-2 text-[10px]"
+          >
+            {confirmDriver.isPending ? "Confirming driver…" : "Confirm driver & assign"}
+          </button>
+        </div>
+      )}
       {mutation.error && <p role="alert" className="mt-2 text-[10px] text-red-700">{mutation.error.message}</p>}
+      {confirmDriver.error && <p role="alert" className="mt-2 text-[10px] text-red-700">{confirmDriver.error.message}</p>}
 
-      {negotiation.history.length > 0 && (
+      {selectedNegotiation.history.length > 0 && (
         <ol className="mt-4 space-y-2 border-t border-[#ECEEF2] pt-3">
-          {negotiation.history.map((event) => (
+          {selectedNegotiation.history.map((event) => (
             <li key={event.id} className="flex items-start justify-between gap-3 text-[9px]">
               <span className="text-[#515965]">
-                {event.actor_role === "customer" ? "You" : "Operator"} {event.action.replace(/_/g, " ")}
+                {event.actor_role === "customer" ? "You" : event.actor_role === "driver" ? "Driver" : "Operator"} {event.action.replace(/_/g, " ")}
                 {event.amount_ksh != null ? ` · ${formatKsh(event.amount_ksh)}` : ""}
               </span>
               <time className="shrink-0 text-[#9299A3]" dateTime={event.created_at}>{formatDate(event.created_at)}</time>

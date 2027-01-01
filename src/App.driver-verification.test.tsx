@@ -23,6 +23,10 @@ vi.mock("@/screens/DriverVerificationScreen", () => ({
   DriverVerificationScreen: () => <p>Verification screen rendered</p>,
 }));
 
+vi.mock("@/screens/SecondaryTabsScreen", () => ({
+  SecondaryTabsScreen: () => <p>Driver dashboard rendered</p>,
+}));
+
 afterEach(cleanup);
 
 describe("driver verification route", () => {
@@ -34,5 +38,15 @@ describe("driver verification route", () => {
     );
 
     expect(await screen.findByText("Verification screen rendered")).toBeTruthy();
+  });
+
+  it("keeps the driver dashboard available before verification approval", async () => {
+    render(
+      <MemoryRouter initialEntries={["/drive"]}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Driver dashboard rendered")).toBeTruthy();
   });
 });

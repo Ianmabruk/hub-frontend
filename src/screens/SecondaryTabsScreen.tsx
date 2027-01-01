@@ -2,10 +2,12 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ArrowDownToLine, ArrowRight, Bell, Check, LogOut, MapPin, Package, Save, Wallet } from "lucide-react";
 import { CityMapCanvas } from "@/components/CityMapCanvas";
+import CargoLoadReveal from "@/components/CargoLoadReveal";
 import { EarningsBarChart } from "@/components/EarningsBarChart";
 import { VehicleBayStage } from "@/components/shipment/VehicleBayStage";
 import { resolveVehicleType, VEHICLES } from "@/config/vehicles";
 import { driverApi } from "@/api/driver";
+import type { DriverNegotiation } from "@/api/driver";
 import { formatMoney, type Notification, type Trip } from "@/types";
 import { computeBayLayout } from "@/utils/packParcels";
 import { createShipmentState } from "@/utils/shipmentState";
@@ -47,9 +49,14 @@ export function SecondaryTabsScreen({
 
 function DrivePage() {
   const queryClient = useQueryClient();
+  const [acceptedTrip, setAcceptedTrip] = useState<Trip | null>(null);
+  const [dismissedRevealTripId, setDismissedRevealTripId] = useState<number | null>(null);
+  const [offerPrices, setOfferPrices] = useState<Record<number, string>>({});
+  const [counterPrices, setCounterPrices] = useState<Record<number, string>>({});
   const dashboard = useQuery({ queryKey: ["driver", "dashboard"], queryFn: () => driverApi.dashboard() });
   const status = dashboard.data?.driver.availability_status || "offline";
   const online = status === "online";
+  const approved = dashboard.data?.driver.verification_status === "approved";
   const trips = useQuery({
     queryKey: ["driver", "trips", "history"],
     queryFn: () => driverApi.tripHistory({ per_page: 10 }),
@@ -60,6 +67,16 @@ function DrivePage() {
   );
   const activeTrip = activeTrips[0];
   const vehicleType = resolveVehicleType(dashboard.data?.driver.vehicle_category);
+  const revealTrip = acceptedTrip || (
+    activeTrip && (
+      activeTrip.trip_status === "accepted" ||
+      (activeTrip.trip_status === "driver_assigned" && activeTrip.confirmed_at)
+    )
+      ? activeTrip
+      : null
+  );
+  const isRevealOpen = !!revealTrip && revealTrip.id !== dismissedRevealTripId;
+  const cargoVehicleType = vehicleType === "trailer" ? "truck" : vehicleType;
   const activeShipment = activeTrip ? createShipmentState(activeTrip, vehicleType) : null;
   const activeBayLayout = activeShipment
     ? computeBayLayout(vehicleType, activeShipment.parcels, VEHICLES[vehicleType].bayBounds)
@@ -67,15 +84,41 @@ function DrivePage() {
   const availableTrips = useQuery({
     queryKey: ["driver", "available-trips"],
     queryFn: () => driverApi.availableTrips({ per_page: 20 }),
-    enabled: online && dashboard.data?.driver.verification_status === "approved",
-    refetchInterval: online ? 15000 : false,
+    enabled: !!dashboard.data,
+    refetchInterval: dashboard.data ? 15000 : false,
   });
-  const acceptTrip = useMutation({
-    mutationFn: (tripId: number) => driverApi.acceptTrip(tripId),
+  const negotiations = useQuery({
+    queryKey: ["driver", "negotiations"],
+    queryFn: () => driverApi.negotiations(),
+    enabled: approved,
+    refetchInterval: approved ? 15000 : false,
+  });
+  const submitOffer = useMutation({
+    mutationFn: ({ tripId, amount }: { tripId: number; amount: number }) =>
+      driverApi.submitOffer(tripId, { amount_ksh: amount }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["driver", "trips"] });
       await queryClient.invalidateQueries({ queryKey: ["driver", "available-trips"] });
-      await queryClient.invalidateQueries({ queryKey: ["driver", "dashboard"] });
+      await queryClient.invalidateQueries({ queryKey: ["driver", "negotiations"] });
+    },
+  });
+  const acceptCustomerOffer = useMutation({
+    mutationFn: (tripId: number) => driverApi.acceptCustomerOffer(tripId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["driver", "available-trips"] });
+      await queryClient.invalidateQueries({ queryKey: ["driver", "negotiations"] });
+    },
+  });
+  const respondNegotiation = useMutation({
+    mutationFn: ({ negotiationId, action, amount }: {
+      negotiationId: number;
+      action: "accept" | "counteroffer" | "reject";
+      amount?: number;
+    }) => driverApi.respondNegotiation(negotiationId, { action, amount_ksh: amount }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["driver", "negotiations"] });
+      await queryClient.invalidateQueries({ queryKey: ["driver", "available-trips"] });
+      await queryClient.invalidateQueries({ queryKey: ["driver", "trips"] });
     },
   });
   const updateTripStatus = useMutation({
@@ -133,7 +176,56 @@ function DrivePage() {
             {activeTrip ? activeTrip.trip_status.replace(/_/g, " ") : "Available"}
           </span>
         </div>
-        {trips.isLoading ? <LoadingCard /> : trips.error ? <ErrorBanner message={trips.error.message} /> : activeTrip && activeShipment ? (
+        {isRevealOpen && revealTrip ? (
+          <div className="lg:col-span-12">
+            <CargoLoadReveal
+              vehicleType={cargoVehicleType}
+              orderId={revealTrip.order_reference || `ORD-${revealTrip.id}`}
+              customerName={revealTrip.sender_name || "Customer"}
+              agreedPrice={revealTrip.agreed_delivery_fee_ksh ?? revealTrip.delivery_fee_ksh ?? 0}
+              currency="KES"
+              distanceKm={
+                revealTrip.route_distance_meters != null
+                  ? Number((revealTrip.route_distance_meters / 1000).toFixed(1))
+                  : revealTrip.distance_miles != null
+                    ? Number((revealTrip.distance_miles * 1.609344).toFixed(1))
+                    : 0
+              }
+              etaMinutes={revealTrip.route_duration_seconds == null ? 0 : Math.round(revealTrip.route_duration_seconds / 60)}
+              pickupLabel={revealTrip.pickup_location}
+              dropoffLabel={revealTrip.destination}
+              items={[{
+                id: revealTrip.id,
+                name: revealTrip.parcel_description?.trim() || revealTrip.parcel_category?.replace(/_/g, " ") || "Parcel",
+                qty: 1,
+                weightKg: revealTrip.parcel_weight_kg ?? 0,
+                dimensions: revealTrip.parcel_category?.replace(/_/g, " ") || "Dimensions not provided",
+              }]}
+              onClose={() => {
+                setDismissedRevealTripId(revealTrip.id);
+                setAcceptedTrip(null);
+              }}
+              onStartTrip={() => {
+                const action = nextTripStatus(revealTrip.trip_status, revealTrip.negotiation_status);
+                if (!action) {
+                  setDismissedRevealTripId(revealTrip.id);
+                  setAcceptedTrip(null);
+                  return;
+                }
+                updateTripStatus.mutate(
+                  { tripId: revealTrip.id, status: action.status },
+                  {
+                    onSuccess: () => {
+                      setDismissedRevealTripId(revealTrip.id);
+                      setAcceptedTrip(null);
+                    },
+                  },
+                );
+              }}
+            />
+            {updateTripStatus.error && <div className="mt-3"><ErrorBanner message={updateTripStatus.error.message} /></div>}
+          </div>
+        ) : trips.isLoading ? <LoadingCard /> : trips.error ? <ErrorBanner message={trips.error.message} /> : activeTrip && activeShipment ? (
           <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)]">
             <VehicleBayStage
               shipment={activeShipment}
@@ -229,19 +321,115 @@ function DrivePage() {
         <button
           type="button"
           onClick={() => availability.mutate(online ? "offline" : "online")}
-          disabled={availability.isPending || dashboard.isLoading || status === "busy"}
+          disabled={availability.isPending || dashboard.isLoading || status === "busy" || (!approved && !online)}
           className="brand-btn px-4 py-2.5 text-xs"
         >
           {availability.isPending ? "Updating…" : online ? "Go offline" : "Go online"}
         </button>
       </section>
+      {!approved && <p className="lg:col-span-12 text-[10px] text-[#737B86]">Delivery requests are visible while your account is pending. Verification is required to go online or send offers.</p>}
       {availability.error && <div className="lg:col-span-12"><ErrorBanner message={availability.error.message} /></div>}
 
-      {dashboard.data?.driver.verification_status === "approved" && (
+      {approved && (
         <section className="lg:col-span-12">
-          <SectionHeading title="Available parcel deliveries" subtitle={online ? "New requests refresh automatically" : "Go online to see delivery requests"} />
+          <SectionHeading title="Price negotiations" subtitle="Offers and counteroffers refresh automatically" />
+          {negotiations.error && <ErrorBanner message={negotiations.error.message} />}
+          {negotiations.isLoading ? <LoadingCard /> : negotiations.data?.length ? (
+            <div className="grid gap-2.5 xl:grid-cols-2">
+              {negotiations.data.map((item: DriverNegotiation) => {
+                const currentOffer = item.negotiation.current_offer;
+                const canRespond = item.negotiation.status === "open"
+                  && item.negotiation.awaiting_role === "driver"
+                  && currentOffer?.actor_role === "customer";
+                const counterPrice = counterPrices[item.id] ?? String(currentOffer?.amount_ksh ?? "");
+                const counterAmount = Number(counterPrice);
+                const minimumPrice = item.trip.minimum_delivery_fee_ksh ?? 1;
+                const maximumPrice = item.trip.maximum_delivery_fee_ksh ?? 1_000_000;
+                const validCounter = Number.isInteger(counterAmount)
+                  && counterAmount >= minimumPrice
+                  && counterAmount <= maximumPrice;
+                return (
+                  <article key={item.id} className="rounded-[19px] border border-[#ECEEF2] bg-white p-4 shadow-[0_5px_18px_rgba(17,19,21,0.04)]">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#A06C11]">{item.trip.order_reference}</p>
+                        <p className="mt-1 truncate text-xs font-extrabold text-[#111315]">{item.trip.pickup_location} → {item.trip.destination}</p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-[#F3F4F6] px-3 py-1.5 text-[9px] font-bold capitalize text-[#515965]">{item.status.replace(/_/g, " ")}</span>
+                    </div>
+                    {currentOffer && (
+                      <p className="mt-3 text-[10px] text-[#515965]">
+                        {currentOffer.actor_role === "customer" ? "Customer offer" : "Your offer"} · KSh {currentOffer.amount_ksh?.toLocaleString("en-KE")}
+                        {item.negotiation.awaiting_role && ` · Awaiting ${item.negotiation.awaiting_role}`}
+                      </p>
+                    )}
+                    {canRespond && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => respondNegotiation.mutate({ negotiationId: item.id, action: "accept" })}
+                          disabled={respondNegotiation.isPending}
+                          className="brand-btn min-h-10 px-3 py-2 text-[10px]"
+                        >
+                          Accept offer
+                        </button>
+                        <input
+                          type="number"
+                          min={item.trip.minimum_delivery_fee_ksh ?? 1}
+                          max={item.trip.maximum_delivery_fee_ksh ?? 1000000}
+                          step="1"
+                          inputMode="numeric"
+                          value={counterPrice}
+                          onChange={(event) => setCounterPrices((prices) => ({ ...prices, [item.id]: event.target.value }))}
+                          aria-label="Counteroffer in Kenyan shillings"
+                          className="input-field min-w-0 flex-1 basis-28"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (Number.isInteger(counterAmount)) {
+                              respondNegotiation.mutate({
+                                negotiationId: item.id,
+                                action: "counteroffer",
+                                amount: counterAmount,
+                              });
+                            }
+                          }}
+                          disabled={respondNegotiation.isPending || !validCounter}
+                          className="outline-btn px-3 py-2 text-[10px]"
+                        >
+                          Counter
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => respondNegotiation.mutate({ negotiationId: item.id, action: "reject" })}
+                          disabled={respondNegotiation.isPending}
+                          className="outline-btn px-3 py-2 text-[10px] text-red-700"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          ) : <EmptyCard icon={<Package size={18} />} title="No negotiations yet" message="Your offers and customer responses will appear here." />}
+          {respondNegotiation.error && <ErrorBanner message={respondNegotiation.error.message} />}
+        </section>
+      )}
+
+      {dashboard.data && (
+        <section className="lg:col-span-12">
+          <SectionHeading
+            title="Available parcel deliveries"
+            subtitle={!online
+              ? "Go online to view delivery requests"
+              : approved
+                ? "New requests refresh automatically"
+                : "You can browse requests now; account approval is required to make an offer"}
+          />
           {availableTrips.error && <ErrorBanner message={availableTrips.error.message} />}
-          {acceptTrip.error && <ErrorBanner message={acceptTrip.error.message} />}
           {availableTrips.isLoading && online ? <LoadingCard /> : availableTrips.data?.items.length ? (
             <div className="grid gap-2.5 xl:grid-cols-2">
               {availableTrips.data.items.map((trip) => (
@@ -261,13 +449,57 @@ function DrivePage() {
                     {trip.is_fragile && <span className="font-semibold text-[#A06C11]">Fragile</span>}
                   </div>
                   <div className="mt-2 border-t border-[#F0F1F4] pt-2 text-[9px] text-[#515965]">
-                    Recipient: {trip.recipient_name} · {trip.recipient_phone}
-                    {trip.delivery_instructions && <p className="mt-1 text-[#737B86]">{trip.delivery_instructions}</p>}
+                    Contact details and handoff instructions are shared only after assignment.
                     {trip.parcel_photo_url && <img src={trip.parcel_photo_url} alt="Parcel photo" className="mt-2 max-h-28 rounded-lg object-cover" />}
                   </div>
-                  <button type="button" onClick={() => acceptTrip.mutate(trip.id)} disabled={acceptTrip.isPending || !online} className="brand-btn mt-3 min-h-10 w-full py-2 text-[10px]">
-                    {acceptTrip.isPending && acceptTrip.variables === trip.id ? "Accepting…" : "Accept delivery"}
-                  </button>
+                  {trip.has_negotiation ? (
+                    <p className="mt-3 rounded-xl bg-[#F8F9FB] px-3 py-2 text-[10px] text-[#737B86]">You already have a negotiation for this delivery.</p>
+                  ) : (
+                    <div className="mt-3 space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => acceptCustomerOffer.mutate(trip.id)}
+                        disabled={!online || !approved || acceptCustomerOffer.isPending}
+                        className="brand-btn min-h-10 w-full py-2 text-[10px]"
+                      >
+                        {acceptCustomerOffer.isPending && acceptCustomerOffer.variables === trip.id ? "Accepting price…" : `Accept customer price · KSh ${(trip.proposed_price_ksh ?? trip.delivery_fee_ksh ?? 0).toLocaleString("en-KE")}`}
+                      </button>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min={trip.minimum_delivery_fee_ksh ?? 1}
+                          max={trip.maximum_delivery_fee_ksh ?? 1000000}
+                          step="1"
+                          inputMode="numeric"
+                          value={offerPrices[trip.id] ?? String(trip.proposed_price_ksh ?? trip.delivery_fee_ksh ?? "")}
+                          onChange={(event) => setOfferPrices((prices) => ({ ...prices, [trip.id]: event.target.value }))}
+                          aria-label="Your offer in Kenyan shillings"
+                          className="input-field min-w-0 flex-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const amount = Number(offerPrices[trip.id] ?? trip.proposed_price_ksh ?? trip.delivery_fee_ksh);
+                            if (
+                              Number.isInteger(amount)
+                              && amount >= (trip.minimum_delivery_fee_ksh ?? 1)
+                              && amount <= (trip.maximum_delivery_fee_ksh ?? 1_000_000)
+                            ) submitOffer.mutate({ tripId: trip.id, amount });
+                          }}
+                          disabled={
+                            !online
+                            || !approved
+                            || submitOffer.isPending
+                            || Number(offerPrices[trip.id] ?? trip.proposed_price_ksh ?? trip.delivery_fee_ksh) < (trip.minimum_delivery_fee_ksh ?? 1)
+                            || Number(offerPrices[trip.id] ?? trip.proposed_price_ksh ?? trip.delivery_fee_ksh) > (trip.maximum_delivery_fee_ksh ?? 1_000_000)
+                          }
+                          className="outline-btn min-h-10 px-4 py-2 text-[10px]"
+                        >
+                          {submitOffer.isPending && submitOffer.variables?.tripId === trip.id ? "Sending…" : "Make offer"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </article>
               ))}
             </div>
@@ -276,6 +508,8 @@ function DrivePage() {
           ) : (
             <EmptyCard icon={<MapPin size={18} />} title="You’re offline" message="Go online to see available parcel deliveries." />
           )}
+          {submitOffer.error && <div className="mt-3"><ErrorBanner message={submitOffer.error.message} /></div>}
+          {acceptCustomerOffer.error && <div className="mt-3"><ErrorBanner message={acceptCustomerOffer.error.message} /></div>}
         </section>
       )}
 

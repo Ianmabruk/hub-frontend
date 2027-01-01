@@ -1,9 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { Check, MapPinned, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { MapPinned } from "lucide-react";
 import { adminApi } from "@/admin/api/adminApi";
 import { StatusBadge } from "@/admin/components/MetricCard";
-import { useAuth } from "@/hooks/useAuth";
 import { ParcelRouteMap, type ParcelMapPoint } from "@/customer/CustomerPages";
 import type { Driver, ParcelNegotiation, ParcelNegotiationEvent, Trip, User } from "@/types";
 
@@ -72,38 +70,15 @@ export function TripsManagement() {
 function AdminParcelCard({ parcel }: {
   parcel: {
     order: Trip;
-    negotiation: ParcelNegotiation;
+      negotiation: ParcelNegotiation | null;
+      negotiations?: ParcelNegotiation[];
     customer: User | null;
     driver: Driver | null;
   };
 }) {
-  const queryClient = useQueryClient();
-  const { user } = useAuth();
   const order = parcel.order;
-  const offer = parcel.negotiation.current_offer;
-  const [amount, setAmount] = useState("");
-  const canNegotiate = (user?.role === "super_admin" || user?.role === "operations_admin")
-    && !order.confirmed_at && order.trip_status !== "cancelled"
-    && offer?.actor_role === "customer";
-  const mutation = useMutation({
-    mutationFn: (action: { action: "accept" | "counteroffer" | "reject"; amount_ksh?: number }) =>
-      adminApi.negotiateParcel(order.id, action),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["admin", "parcels"] }),
-        queryClient.invalidateQueries({ queryKey: ["admin", "trips"] }),
-      ]);
-    },
-  });
-  useEffect(() => {
-    setAmount(offer?.amount_ksh == null ? "" : String(offer.amount_ksh));
-  }, [offer?.id, offer?.amount_ksh]);
-  const sendCounter = () => {
-    const value = Number(amount);
-    if (Number.isInteger(value) && value > 0 && value <= 1_000_000) {
-      mutation.mutate({ action: "counteroffer", amount_ksh: value });
-    }
-  };
+    const negotiation = parcel.negotiation;
+    const offer = negotiation?.current_offer;
   const pickup: ParcelMapPoint = {
     address: order.pickup_location,
     latitude: order.pickup_latitude,
@@ -142,18 +117,23 @@ function AdminParcelCard({ parcel }: {
           {parcel.driver && <span>Driver: {parcel.driver.full_name}</span>}
         </div>
         {order.parcel_photo_url && <img src={order.parcel_photo_url} alt="Customer-provided parcel" className="mt-3 max-h-44 rounded-xl object-cover" />}
-        <NegotiationHistory events={parcel.negotiation.history} />
-        {offer && canNegotiate && (
-          <div className="mt-4 flex flex-wrap gap-2 border-t border-border-subtle pt-3">
-            <button type="button" onClick={() => mutation.mutate({ action: "accept" })} disabled={mutation.isPending} className="brand-btn min-h-10 px-3 py-2 text-[10px]">
-              <Check size={14} /> Accept {formatKsh(offer.amount_ksh)}
-            </button>
-            <input type="number" min="1" max="1000000" step="1" value={amount} onChange={(event) => setAmount(event.target.value)} aria-label="Counteroffer in Kenyan shillings" className="input-field min-w-0 flex-1 basis-28" />
-            <button type="button" onClick={sendCounter} disabled={mutation.isPending || !amount} className="outline-btn px-3 py-2 text-[10px]">Counteroffer</button>
-            <button type="button" onClick={() => mutation.mutate({ action: "reject" })} disabled={mutation.isPending} className="outline-btn px-3 py-2 text-[10px] text-red-700"><X size={14} /> Reject</button>
+        {parcel.negotiations?.length ? (
+          <div className="mt-3 space-y-2 border-t border-border-subtle pt-3">
+            {parcel.negotiations.map((item, index) => {
+              const driverEvent = item.history.find((event) => event.actor_role === "driver");
+              return (
+                <details key={item.id ?? index} className="rounded-lg bg-surface px-3 py-2">
+                  <summary className="cursor-pointer text-[10px] font-semibold text-ink">
+                    {driverEvent?.actor_name || "Initial customer offer"} · {item.status || "No negotiation"} · {formatKsh(item.current_offer?.amount_ksh)}
+                  </summary>
+                  <NegotiationHistory events={item.history} />
+                </details>
+              );
+            })}
           </div>
+        ) : negotiation ? <NegotiationHistory events={negotiation.history} /> : (
+          <p className="mt-3 text-[10px] text-text-muted">No negotiation history.</p>
         )}
-        {mutation.error && <p role="alert" className="mt-2 text-[10px] text-red-700">{mutation.error.message}</p>}
       </div>
       <div className="min-w-0">
         <p className="mb-2 flex items-center gap-1.5 text-[10px] font-bold text-text-muted"><MapPinned size={14} /> Verified Google driving route</p>

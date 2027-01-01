@@ -33,6 +33,8 @@ export interface DeliveryQuote {
   billable_miles: number;
   rate_per_mile_ksh: string;
   delivery_fee_ksh: number;
+  minimum_delivery_fee_ksh: number;
+  maximum_delivery_fee_ksh: number;
   duration_seconds: number;
   route_polyline: string;
   quote_token: string;
@@ -76,10 +78,19 @@ export const customerApi = {
     method: "POST",
     body: JSON.stringify(order),
   }),
-  negotiate: (id: number, body: { action: "accept" | "counteroffer" | "reject"; amount_ksh?: number }) =>
+  negotiate: (id: number, body: {
+    action: "accept" | "counteroffer" | "reject";
+    amount_ksh?: number;
+    negotiation_id?: number;
+  }) =>
     apiJson<{ order: Trip; negotiation: ParcelNegotiation }>(`${BASE}/orders/${id}/negotiations`, {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+  confirmDriver: (id: number, negotiationId: number) =>
+    apiJson<{ order: Trip; negotiation: ParcelNegotiation }>(`${BASE}/orders/${id}/confirm-driver`, {
+      method: "POST",
+      body: JSON.stringify({ negotiation_id: negotiationId }),
     }),
   orders: (page = 1) => apiJsonPaginated<Trip>(`${BASE}/orders?page=${page}&per_page=20`),
   order: (id: number) => apiJson<{ order: Trip; negotiation: ParcelNegotiation; driver: {

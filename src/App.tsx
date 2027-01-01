@@ -58,7 +58,7 @@ export default function App() {
     ? "/customer/send"
     : undefined;
   const driverPage = (page: ReactNode) => (
-    <ProtectedRoute requiredRole="driver" requireApproved>
+    <ProtectedRoute requiredRole="driver">
       <DriverLayout onLogout={logout}>{page}</DriverLayout>
     </ProtectedRoute>
   );

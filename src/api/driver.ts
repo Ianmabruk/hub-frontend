@@ -1,8 +1,18 @@
 import { apiJson, apiJsonPaginated } from "@/api/client";
 import { API_BASE_URL } from "@/api/base";
 import type { Driver, Trip, Earnings, DashboardSummary, QuestWithProgress, Notification } from "@/types";
+import type { ParcelNegotiation } from "@/types";
 
 const BASE = `${API_BASE_URL}/v1`;
+
+export interface DriverNegotiation {
+  id: number;
+  trip_id: number;
+  status: string;
+  current_offer_cents: number | null;
+  negotiation: ParcelNegotiation;
+  trip: Trip;
+}
 
 export const driverApi = {
   profile: () => apiJson<{ user: any; driver: Driver | null }>(`${BASE}/driver/profile`),
@@ -48,6 +58,23 @@ export const driverApi = {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
     return apiJsonPaginated<Trip>(`${BASE}/trips/available?${qs}`);
   },
+  submitOffer: (tripId: number, body: { amount_ksh: number; message?: string }) =>
+    apiJson<{ negotiation_id: number; offer_id: number }>(`${BASE}/driver/trips/${tripId}/negotiate`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  acceptCustomerOffer: (tripId: number) =>
+    apiJson<{ negotiation_id: number; offer_id: number }>(`${BASE}/driver/trips/${tripId}/accept-offer`, {
+      method: "POST",
+    }),
+  negotiations: () => apiJson<DriverNegotiation[]>(`${BASE}/driver/negotiations`),
+  respondNegotiation: (negotiationId: number, body: {
+    action: "accept" | "counteroffer" | "reject";
+    amount_ksh?: number;
+  }) => apiJson<{ negotiation: ParcelNegotiation; trip: Trip; offer_id: number }>(
+    `${BASE}/driver/negotiations/${negotiationId}/respond`,
+    { method: "POST", body: JSON.stringify(body) },
+  ),
   acceptTrip: (tripId: number) =>
     apiJson<{ trip: Trip }>(`${BASE}/trips/${tripId}/accept`, { method: "POST" }),
   updateTripStatus: (tripId: number, trip_status: Trip["trip_status"]) =>
