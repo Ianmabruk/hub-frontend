@@ -10,6 +10,22 @@ import "./styles/animations.css";
 
 const queryClient = new QueryClient();
 
+window.addEventListener("vite:preloadError", (event) => {
+  event.preventDefault();
+  const reloadKey = "drivers-hub-stale-assets-reloaded";
+  try {
+    if (sessionStorage.getItem(reloadKey) !== "1") {
+      sessionStorage.setItem(reloadKey, "1");
+      window.location.reload();
+      return;
+    }
+    sessionStorage.removeItem(reloadKey);
+  } catch {
+    window.location.reload();
+  }
+});
+
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
