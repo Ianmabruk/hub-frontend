@@ -25,6 +25,7 @@ interface RegistrationForm {
   age: string;
   vehiclePlate: string;
   vehicleCategory: string;
+  vehicleId: string;
 }
 
 export function DriverVerificationScreen() {
@@ -36,6 +37,7 @@ export function DriverVerificationScreen() {
     age: "",
     vehiclePlate: "",
     vehicleCategory: "",
+    vehicleId: "",
   });
   const [consent, setConsent] = useState(false);
   const [uploadedLocally, setUploadedLocally] = useState<Set<DocumentKind>>(() => new Set());
@@ -53,6 +55,11 @@ export function DriverVerificationScreen() {
     refetchInterval: (query) =>
       ["pending", "pending_verification"].includes(query.state.data?.verification_status || "") ? 15_000 : false,
   });
+  const vehicles = useQuery({
+    queryKey: ["vehicles", "catalog"],
+    queryFn: () => driverApi.vehicles(),
+    staleTime: 60_000,
+  });
 
   const driver = profile.data?.driver ?? null;
   useEffect(() => {
@@ -66,6 +73,7 @@ export function DriverVerificationScreen() {
       age: current.age || (driver.age == null ? "" : String(driver.age)),
       vehiclePlate: current.vehiclePlate || driver.vehicle_plate || "",
       vehicleCategory: current.vehicleCategory || driver.vehicle_category || "",
+      vehicleId: current.vehicleId || (driver.vehicle_id == null ? "" : String(driver.vehicle_id)),
     }));
   }, [driver]);
 
@@ -88,6 +96,7 @@ export function DriverVerificationScreen() {
       age: Number(form.age),
       vehicle_plate: form.vehiclePlate.trim(),
       vehicle_category: form.vehicleCategory.trim() || undefined,
+      vehicle_id: form.vehicleId ? Number(form.vehicleId) : undefined,
       consent: true,
     }),
     onSuccess: async (result) => {
@@ -99,7 +108,7 @@ export function DriverVerificationScreen() {
     },
   });
 
-  const isLoading = profile.isPending || verification.isPending;
+  const isLoading = profile.isPending || verification.isPending || vehicles.isPending;
   if (isLoading) {
     return (
       <div className="mx-auto max-w-[760px] space-y-4 px-4 py-6" aria-busy="true">
@@ -264,14 +273,34 @@ export function DriverVerificationScreen() {
               className="input-field"
               required
               value={form.vehicleCategory}
-              onChange={(event) => setField("vehicleCategory", event.target.value)}
+              onChange={(event) => {
+                const vehicleCategory = event.target.value;
+                const selected = vehicles.data?.items.find((vehicle) => vehicle.vehicle_type === vehicleCategory);
+                setForm((current) => ({
+                  ...current,
+                  vehicleCategory,
+                  vehicleId: selected ? String(selected.id) : "",
+                }));
+              }}
             >
               <option value="">Choose a vehicle</option>
-              <option value="bicycle">Bicycle · up to 15 kg</option>
-              <option value="motorbike">Motorbike · up to 30 kg</option>
-              <option value="van">Van · up to 1,500 kg</option>
-              <option value="truck">Truck · up to 20,000 kg</option>
+              {vehicles.data?.items.map((vehicle) => (
+                <option key={vehicle.id} value={vehicle.vehicle_type}>
+                  {vehicle.display_name} · up to {vehicle.cargo_capacity_kg.toLocaleString("en-KE")} kg
+                </option>
+              ))}
             </select>
+            {vehicles.error && (
+              <p role="alert" className="mt-1 text-xs text-red-700">
+                Vehicle catalog could not be loaded.
+                <button type="button" className="ml-2 font-bold" onClick={() => void vehicles.refetch()}>
+                  Retry
+                </button>
+              </p>
+            )}
+            {vehicles.data && vehicles.data.items.length === 0 && (
+              <p role="status" className="mt-1 text-xs text-[#737B86]">No vehicles are currently available.</p>
+            )}
           </Field>
         </section>
 
@@ -320,7 +349,7 @@ export function DriverVerificationScreen() {
         </label>
         <button
           type="submit"
-          disabled={!requiredDocumentsUploaded || !consent || registration.isPending || documentUpload.isPending}
+          disabled={!requiredDocumentsUploaded || !consent || !form.vehicleId || registration.isPending || documentUpload.isPending}
           className="brand-btn w-full disabled:cursor-not-allowed disabled:opacity-50"
         >
           <FileCheck2 size={16} />

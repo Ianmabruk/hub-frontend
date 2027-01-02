@@ -26,6 +26,23 @@ export type QuestPublicationStatus = "draft" | "published" | "paused" | "expired
 export type DriverQuestStatus = "active" | "completed";
 export type NotificationType = "info" | "promo" | "quest" | "trip" | "system" | "announcement";
 
+export interface Vehicle {
+  id: number;
+  manufacturer: string;
+  model: string;
+  vehicle_type: "truck" | "van" | "motorbike" | "bicycle";
+  display_name: string;
+  description: string | null;
+  image_url: string | null;
+  xray_asset_url: string | null;
+  cargo_capacity_kg: number;
+  maximum_dimensions: Record<string, number> | null;
+  status: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface User {
   id: number;
   email: string;
@@ -44,6 +61,8 @@ export interface Driver {
   phone_number: string | null;
   age?: number | null;
   vehicle_category?: string | null;
+  vehicle_id?: number | null;
+  vehicle?: Vehicle | null;
   vehicle_plate?: string | null;
   verification_submitted_at?: string | null;
   verification_reviewed_at?: string | null;

@@ -1,6 +1,6 @@
 import { apiJson, apiJsonPaginated } from "@/api/client";
 import { API_BASE_URL } from "@/api/base";
-import type { Driver, Trip, Earnings, DashboardSummary, QuestWithProgress, Notification } from "@/types";
+import type { Driver, Trip, Earnings, DashboardSummary, QuestWithProgress, Notification, Vehicle } from "@/types";
 import type { ParcelNegotiation } from "@/types";
 
 const BASE = `${API_BASE_URL}/v1`;
@@ -15,6 +15,8 @@ export interface DriverNegotiation {
 }
 
 export const driverApi = {
+  vehicles: () =>
+    apiJson<{ items: Vehicle[]; page: number; per_page: number; total: number }>(`${BASE}/vehicles?per_page=20`),
   profile: () => apiJson<{ user: any; driver: Driver | null }>(`${BASE}/driver/profile`),
   verification: () => apiJson<{
     verification_status: Driver["verification_status"];
@@ -27,6 +29,7 @@ export const driverApi = {
     age: number;
     vehicle_plate: string;
     vehicle_category?: string;
+    vehicle_id?: number;
     consent: true;
   }) => apiJson<{ driver: Driver }>(`${BASE}/driver/registration`, {
     method: "POST",
